@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" type="image/png" href="moonsx-icon.png" />
+  <title>Sailor Moon 预览</title>
+  <style>
+    :root {
+      --bg: #0c0e14;
+      --panel: #151820;
+      --border: rgba(115, 179, 230, 0.35);
+      --text: #e8eef6;
+      --muted: #8fa3bc;
+      --accent: #73bdf5;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: radial-gradient(ellipse at 50% 0%, #1a2433, var(--bg));
+      color: var(--text);
+      display: grid;
+      place-items: center;
+      padding: 24px;
+    }
+    .wrap { width: min(820px, 100%); }
+    h1 { margin: 0 0 6px; font-size: 22px; color: var(--accent); }
+    .sub { margin: 0 0 18px; color: var(--muted); font-size: 13px; line-height: 1.5; }
+    .back { margin-bottom: 12px; font-size: 13px; }
+    .back a { color: var(--accent); text-decoration: none; }
+    .stage {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+      display: grid;
+      gap: 12px;
+    }
+    .frame-wrap {
+      width: min(512px, 100%);
+      margin: 0 auto;
+      aspect-ratio: 1;
+      border: 2px solid rgba(115, 179, 230, 0.45);
+      background: #000;
+      display: grid;
+      place-items: center;
+    }
+    canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      image-rendering: auto;
+    }
+    .meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 16px;
+      font-size: 12px;
+      color: var(--muted);
+      justify-content: center;
+    }
+    .meta strong { color: var(--text); font-weight: 600; }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      justify-content: center;
+    }
+    button {
+      background: rgba(51, 107, 158, 0.88);
+      border: 1px solid rgba(128, 199, 250, 0.85);
+      color: #fff;
+      padding: 8px 14px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 13px;
+    }
+    button.secondary {
+      background: rgba(19, 24, 32, 0.95);
+      border-color: var(--border);
+      color: var(--text);
+    }
+    label { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+    input[type="range"] { width: 120px; }
+    .note {
+      font-size: 12px;
+      color: var(--muted);
+      text-align: center;
+      line-height: 1.5;
+    }
+    .atlas {
+      margin-top: 16px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+    }
+    .atlas h2 { margin: 0 0 8px; font-size: 14px; color: var(--muted); font-weight: 600; }
+    .atlas img { width: 100%; border: 1px solid var(--border); display: block; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <p class="back"><a href="hub.html">← 预览入口</a></p>
+    <h1>Sailor Moon</h1>
+    <p class="sub">完整精灵动画 · 24 FPS · 121 帧 · 8 列图集 · x16y8f129w192h192W1536H3072<br />（与 nightdance/supermarket 的圆形慢速旋转逻辑不同）</p>
+
+    <div class="stage">
+      <div class="frame-wrap">
+        <canvas id="view" width="256" height="256"></canvas>
+      </div>
+      <p class="note">按顺序播完 121 帧 ≈ 5.0 秒 · 矩形完整单帧 · 可循环</p>
+      <div class="meta">
+        <span>图集 <strong>2048 × 4096</strong></span>
+        <span>单帧 <strong>192 × 192</strong></span>
+        <span>列数 <strong>8</strong></span>
+        <span>总帧 <strong>121</strong></span>
+        <span>FPS <strong id="fpsLabel">24</strong></span>
+        <span>当前帧 <strong id="frameLabel">0</strong></span>
+        <span>时长 <strong id="durLabel">5.0s</strong></span>
+      </div>
+      <div class="controls">
+        <button id="playAll">从头播放</button>
+        <button id="toggle">暂停</button>
+        <button class="secondary" id="prev">上一帧</button>
+        <button class="secondary" id="next">下一帧</button>
+        <label>FPS <input id="fps" type="range" min="1" max="30" step="1" value="24" /></label>
+        <label><input id="loop" type="checkbox" checked /> 循环</label>
+      </div>
+      <audio id="bgm" preload="auto" src="../Media/Music/sailormoon.ogg"></audio>
+    </div>
+
+    <div class="atlas">
+      <h2>完整图集</h2>
+      <img src="sailormoon-atlas.png" alt="sailormoon atlas" />
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      var params = {
+        atlasWidth: 2048,
+        atlasHeight: 4096,
+        frameWidth: 192,
+        frameHeight: 192,
+        columns: 8,
+        totalFrames: 121,
+        fps: 24
+      };
+
+      var canvas = document.getElementById("view");
+      var ctx = canvas.getContext("2d");
+      var frameLabel = document.getElementById("frameLabel");
+      var fpsLabel = document.getElementById("fpsLabel");
+      var durLabel = document.getElementById("durLabel");
+      var fpsInput = document.getElementById("fps");
+      var loopInput = document.getElementById("loop");
+      var bgm = document.getElementById("bgm");
+      var playing = false;
+      var frameIndex = 0;
+      var accum = 0;
+      var img = new Image();
+
+      function updateDurLabel() {
+        durLabel.textContent = (params.totalFrames / params.fps).toFixed(1) + "s";
+      }
+
+      function drawFrame(index) {
+        var col = index % params.columns;
+        var row = Math.floor(index / params.columns);
+        var sx = col * params.frameWidth;
+        var sy = row * params.frameHeight;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        if (!img.complete) return;
+        ctx.drawImage(
+          img,
+          sx, sy, params.frameWidth, params.frameHeight,
+          0, 0, canvas.width, canvas.height
+        );
+        frameLabel.textContent = String(index);
+      }
+
+      function tick(ts) {
+        if (!tick.last) tick.last = ts;
+        var dt = (ts - tick.last) / 1000;
+        tick.last = ts;
+
+        if (playing) {
+          accum += dt;
+          var step = 1 / params.fps;
+          while (accum >= step) {
+            accum -= step;
+            var next = frameIndex + 1;
+            if (next >= params.totalFrames) {
+              if (loopInput.checked) {
+                next = 0;
+              } else {
+                next = params.totalFrames - 1;
+                playing = false;
+                document.getElementById("toggle").textContent = "播放";
+                if (bgm) bgm.pause();
+              }
+            }
+            frameIndex = next;
+          }
+        }
+        drawFrame(frameIndex);
+        requestAnimationFrame(tick);
+      }
+
+      function startPlayback() {
+        playing = true;
+        document.getElementById("toggle").textContent = "暂停";
+        frameIndex = 0;
+        accum = 0;
+        drawFrame(0);
+        if (bgm) {
+          bgm.currentTime = 0;
+          bgm.play().catch(function () {});
+        }
+      }
+
+      function pausePlayback() {
+        playing = false;
+        document.getElementById("toggle").textContent = "播放";
+        if (bgm) bgm.pause();
+      }
+
+      img.onload = function () {
+        drawFrame(0);
+        requestAnimationFrame(tick);
+      };
+      img.onerror = function () {
+        ctx.fillStyle = "#333";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = "#ccc";
+        ctx.font = "14px sans-serif";
+        ctx.fillText("无法加载 sailormoon-atlas.png", 12, 40);
+      };
+      img.src = "sailormoon-atlas.png";
+
+      document.getElementById("playAll").onclick = startPlayback;
+      document.getElementById("toggle").onclick = function () {
+        if (playing) pausePlayback();
+        else startPlayback();
+      };
+      document.getElementById("prev").onclick = function () {
+        frameIndex = (frameIndex - 1 + params.totalFrames) % params.totalFrames;
+        drawFrame(frameIndex);
+      };
+      document.getElementById("next").onclick = function () {
+        frameIndex = (frameIndex + 1) % params.totalFrames;
+        drawFrame(frameIndex);
+      };
+      fpsInput.oninput = function () {
+        params.fps = Number(this.value);
+        fpsLabel.textContent = String(params.fps);
+        updateDurLabel();
+      };
+      updateDurLabel();
+    })();
+  </script>
+</body>
+</html>

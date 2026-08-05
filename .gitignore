@@ -1,0 +1,40 @@
+# 开发中间产物（保留脚本与 sources.txt）
+tools/image_work/**/*.jpg
+tools/image_work/**/*.jpeg
+tools/image_work/**/*.png
+tools/image_work/**/*.webp
+tools/image_work/**/_replace*/
+tools/image_work/**/_check/
+tools/image_work/**/_ep/
+tools/nc_ed_work/
+
+# 视频源片 / 母带 / 抽帧缓存（体积大，不进仓库）
+tools/video_work/**
+!tools/video_work/.gitkeep
+
+# Optional portable runtimes (prefer system Lua / vendored luacheck scripts)
+tools/lua/
+tools/luacheck/**/*.dll
+tools/luacheck/**/*.exe
+
+# 预览导出与诊断（本地可用 tools/build_preview_atlases.py 再生）
+preview/*-atlas.png
+preview/_diag/
+
+# 备份与发布产物
+*.bak
+dist/
+
+# 系统与编辑器
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.vscode/
+.idea/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/

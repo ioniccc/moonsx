@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" type="image/png" href="moonsx-icon.png" />
+  <title>moonsx 预览入口</title>
+  <style>
+    :root {
+      --bg: #0a0c12;
+      --panel: #121722;
+      --border: rgba(115, 179, 230, 0.35);
+      --text: #e8eef6;
+      --muted: #8fa3bc;
+      --accent: #73bdf5;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: radial-gradient(ellipse at 50% 0%, #1a2433, var(--bg));
+      color: var(--text);
+      padding: 32px 20px 48px;
+    }
+    .wrap { max-width: 880px; margin: 0 auto; }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 8px;
+    }
+    .brand img {
+      width: 48px;
+      height: 48px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      display: block;
+    }
+    h1 { margin: 0; color: var(--accent); font-size: 28px; }
+    .sub { margin: 0 0 28px; color: var(--muted); font-size: 14px; line-height: 1.6; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 14px;
+    }
+    a.card {
+      display: block;
+      text-decoration: none;
+      color: inherit;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px;
+      transition: border-color 0.15s, transform 0.15s;
+    }
+    a.card:hover {
+      border-color: rgba(128, 199, 250, 0.75);
+      transform: translateY(-2px);
+    }
+    a.card.primary { border-color: rgba(128, 199, 250, 0.55); background: rgba(51, 107, 158, 0.15); }
+    .card h2 { margin: 0 0 8px; font-size: 17px; color: var(--accent); }
+    .card p { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.5; }
+    .tag {
+      display: inline-block;
+      margin-top: 10px;
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 4px;
+      background: rgba(115, 189, 245, 0.15);
+      color: var(--accent);
+    }
+    .cmd {
+      margin-top: 28px;
+      padding: 14px 16px;
+      background: rgba(0, 0, 0, 0.35);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    code { color: #b8d9f8; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="brand">
+      <img src="moonsx-icon-256.png" alt="moonsx" width="48" height="48" />
+      <h1>moonsx 预览</h1>
+    </div>
+    <p class="sub">
+      浏览器内模拟游戏内真实操作流程：疲劳 debuff 触发、设置试播、副本/战斗过滤、随机关联等。
+      与 WoW 客户端行为对齐的逻辑见 <code>preview/demo.html</code> 内注释。
+    </p>
+    <div class="grid">
+      <a class="card primary" href="demo.html">
+        <h2>场景演示（推荐）</h2>
+        <p>可交互：游戏画面 + 设置面板 + 6 种真实触发场景 + 事件日志。</p>
+        <span class="tag">真实操作场景</span>
+      </a>
+      <a class="card" href="supermarket.html">
+        <h2>supermarket 动画</h2>
+        <p>18 帧圆形旋转图集 + NIGHT DANCER，参数与 Db.lua 一致。</p>
+        <span class="tag">素材预览</span>
+      </a>
+      <a class="card" href="sailormoon.html">
+        <h2>Sailor Moon 动画</h2>
+        <p>121 帧完整精灵动画 · 24 FPS · 矩形整帧播放（非 nightdance 圆形旋转）。</p>
+        <span class="tag">素材预览</span>
+      </a>
+      <a class="card" href="pedro.html">
+        <h2>Pedro 动画</h2>
+        <p>138 帧完整精灵动画 · 24 FPS · 与 Sailor Moon 同一播放逻辑（矩形、无旋转）。</p>
+        <span class="tag">素材预览</span>
+      </a>
+      <a class="card" href="wukong.html">
+        <h2>黑神话·悟空 动画</h2>
+        <p>Bloodlust Edition · 256 帧铺满约 40s（去片头 2s）· 6.4 FPS · 圆形软边 + wukong.ogg。</p>
+        <span class="tag">素材预览</span>
+      </a>
+      <a class="card" href="ui-concepts.html">
+        <h2>设置 UI 方案 B</h2>
+        <p>分页标签概念稿：素材 / 播放 / 触发 + 右侧预览（已按此实现游戏内界面）。</p>
+        <span class="tag">视觉交互</span>
+      </a>
+      <a class="card" href="index.html">
+        <h2>设置 UI 旧静态稿</h2>
+        <p>早期双栏布局参考（无交互）。</p>
+        <span class="tag">视觉稿</span>
+      </a>
+    </div>
+    <div class="cmd">
+      <strong>方式一（推荐）</strong>：双击项目根目录 <code>start-preview.bat</code>（端口 8899）<br />
+      <strong>方式二</strong>：终端执行 <code>python -u -m http.server 8899 --bind 127.0.0.1</code>（在项目根目录）<br />
+      打开 <code>http://127.0.0.1:8899/preview/hub.html</code><br />
+      <strong>离线</strong>：直接双击 <code>preview/pedro.html</code> / <code>supermarket.html</code>（无需服务器，仅动画页）
+    </div>
+  </div>
+</body>
+</html>
