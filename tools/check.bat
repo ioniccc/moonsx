@@ -1,18 +1,18 @@
 @echo off
 setlocal EnableExtensions
-cd /d "%~dp0"
+cd /d "%~dp0.."
 
 set "LUA_DEV=C:\Program Files (x86)\Lua\5.1"
 
-if exist "%~dp0tools\luacheck\luacheck.bat" (
+if exist "%~dp0luacheck\luacheck.bat" (
   echo [moonsx] luacheck Src ...
-  call "%~dp0tools\luacheck\luacheck.bat" Src
+  call "%~dp0luacheck\luacheck.bat" Src
   exit /b %ERRORLEVEL%
 )
 
 set "LUACHECK="
 where luacheck >nul 2>&1 && set "LUACHECK=luacheck"
-if not defined LUACHECK if exist "%~dp0tools\luacheck\luacheck.exe" set "LUACHECK=%~dp0tools\luacheck\luacheck.exe"
+if not defined LUACHECK if exist "%~dp0luacheck\luacheck.exe" set "LUACHECK=%~dp0luacheck\luacheck.exe"
 
 if not defined LUACHECK (
   echo [moonsx] 未找到 luacheck。

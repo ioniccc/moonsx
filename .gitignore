@@ -8,10 +8,6 @@ tools/image_work/**/_check/
 tools/image_work/**/_ep/
 tools/nc_ed_work/
 
-# 视频源片 / 母带 / 抽帧缓存（体积大，不进仓库）
-tools/video_work/**
-!tools/video_work/.gitkeep
-
 # Optional portable runtimes (prefer system Lua / vendored luacheck scripts)
 tools/lua/
 tools/luacheck/**/*.dll

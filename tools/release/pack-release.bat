@@ -1,9 +1,9 @@
 @echo off
 setlocal EnableExtensions
-cd /d "%~dp0"
+cd /d "%~dp0..\.."
 
-if exist "VERSION" (
-  set /p VERSION=<VERSION
+if exist "%~dp0VERSION" (
+  set /p VERSION=<"%~dp0VERSION"
 ) else (
   set "VERSION=1.3"
 )
@@ -67,5 +67,5 @@ if not exist "%ZIP%" (
 )
 
 for %%A in ("%ZIP%") do echo Created: %%~fA  (%%~zA bytes)
-echo Staging: %STAGING%
+rmdir /s /q "%STAGING%"
 endlocal

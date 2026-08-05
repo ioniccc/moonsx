@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 V2 = Path(
     r"C:\Users\lizijian\.cursor\projects\c-Users-lizijian-Desktop-moonsx\assets\moonsx-icon-v2.png"
 )
-SOURCE = ROOT / "Icon" / "moonsx-icon-source.png"
+SOURCE = ROOT / "tools" / "icon" / "moonsx-icon-source.png"
 
 S = 1024
 MARGIN = int(S * 0.035)
@@ -356,7 +356,7 @@ def report_golden_ratio(
 
 
 def export_from_master(master: Image.Image) -> None:
-    icon_dir = ROOT / "Icon"
+    icon_dir = ROOT / "tools" / "icon"
     preview = ROOT / "preview"
     icon_dir.mkdir(exist_ok=True)
     master.save(SOURCE, format="PNG", optimize=True)

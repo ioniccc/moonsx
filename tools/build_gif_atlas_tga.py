@@ -118,7 +118,7 @@ def build_one(
 
 def main() -> None:
     work = ROOT / "tools" / "image_work" / "posters" / "gif"
-    # 悟空已改用 build_dasheng_atlas.py；本脚本保留作其它 GIF 素材工具
+    # 通用 GIF→TGA 工具；按需向 jobs 追加任务
     jobs = []
     for job in jobs:
         if not job["gif"].exists():
