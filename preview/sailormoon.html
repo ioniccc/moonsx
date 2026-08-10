@@ -106,13 +106,13 @@
   <div class="wrap">
     <p class="back"><a href="hub.html">← 预览入口</a></p>
     <h1>Sailor Moon</h1>
-    <p class="sub">完整精灵动画 · 24 FPS · 121 帧 · 8 列图集 · x16y8f129w192h192W1536H3072<br />（与 nightdance/supermarket 的圆形慢速旋转逻辑不同）</p>
+    <p class="sub">完整精灵动画 · 20 FPS · 121 帧 · 8 列图集 · x16y8f129w192h192W1536H3072<br />（与 nightdance/supermarket 的圆形慢速旋转逻辑不同）</p>
 
     <div class="stage">
       <div class="frame-wrap">
         <canvas id="view" width="256" height="256"></canvas>
       </div>
-      <p class="note">按顺序播完 121 帧 ≈ 5.0 秒 · 矩形完整单帧 · 可循环</p>
+      <p class="note">一轮 121 帧 ≈ 6.0 秒 · 矩形完整单帧 · 游戏内循环播满触发时长（默认 40s）· 音乐 38.42s 只播一遍</p>
       <div class="meta">
         <span>图集 <strong>2048 × 4096</strong></span>
         <span>单帧 <strong>192 × 192</strong></span>
@@ -148,7 +148,7 @@
         frameHeight: 192,
         columns: 8,
         totalFrames: 121,
-        fps: 24
+        fps: 20
       };
 
       var canvas = document.getElementById("view");

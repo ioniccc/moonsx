@@ -1,0 +1,1216 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="moonlight">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="icon" type="image/png" href="moonsx-icon.png" />
+<title>moonsx 设置窗口 v1.6 · Moonlit Studio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet" />
+<style>
+  /* ============ Moonlit Studio · 单主题「月紫月光」（对齐 Src/UI/Theme.lua PALETTE） ============ */
+  :root[data-theme="moonlight"] {
+    --bg: #0D1016; --panel: #161B22; --elevated: #1E2530; --surface: #242C38;
+    --border: rgba(168,148,210,.12); --border-soft: rgba(200,208,220,.06);
+    --border-strong: rgba(167,139,250,.45);
+    --accent: #A78BFA; --accent-soft: #C4B5FD; --accent-dim: rgba(167,139,250,.18);
+    --accent-fill: rgba(107,84,184,.96); --accent-hover: rgba(167,139,250,.42);
+    --button: #1E2530; --button-border: rgba(200,208,220,.10);
+    --text: #E8EAF0; --muted: #8B93A7; --dim: #5C6478; --title: #F3F0FF; --silver: #C8D0DC;
+    --hairline: rgba(167,139,250,.12);
+    --ok: #5BA88A; --warn: #C9A66B; --err: #B85C6A;
+    --radius: 10px; --radius-lg: 14px; --radius-sm: 8px;
+    --font-ui: "Outfit", "PingFang SC", "Microsoft YaHei", sans-serif;
+    --font-display: "Cormorant Garamond", "Songti SC", serif;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    font-family: var(--font-ui);
+    background:
+      radial-gradient(ellipse 80% 50% at 50% -10%, rgba(76,58,122,.45), transparent 55%),
+      var(--bg);
+    color: var(--text);
+    overflow: hidden;
+  }
+
+  .window {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    width: 880px; height: 600px;
+    background: linear-gradient(180deg, #12161E 0%, var(--bg) 28%);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    box-shadow: 0 28px 80px rgba(0,0,0,.65), 0 0 0 1px rgba(255,255,255,.02);
+    display: flex; flex-direction: column;
+    user-select: none;
+    overflow: hidden;
+  }
+  .window::before {
+    content: ""; position: absolute; inset: 0 0 auto 0; height: 1px; z-index: 2;
+    background: linear-gradient(90deg, transparent, rgba(196,181,253,.55), transparent);
+    pointer-events: none;
+  }
+  .top-accent { display: none; }
+  .header {
+    height: 48px; flex: none; position: relative; cursor: move;
+    background: linear-gradient(180deg, rgba(167,139,250,.06), transparent);
+    border-bottom: 1px solid var(--border-soft);
+    display: flex; align-items: center; padding: 0 56px 0 16px; gap: 12px;
+  }
+  .brand-logo { display: none; }
+  .brand { display: none; }
+  .header h1 {
+    margin: 0 0 0 2px; font-family: var(--font-display); font-size: 22px; font-weight: 600;
+    letter-spacing: 0.22em; color: var(--silver); flex: none;
+    text-transform: lowercase;
+  }
+  .header h1 .sx {
+    color: #D4C4FA; font-style: normal; font-weight: 600;
+  }
+  .header .sub { display: none; }
+  .top-tabs {
+    display: flex; align-items: stretch; gap: 2px; height: 100%;
+    margin-left: 8px; flex: 1;
+  }
+  .top-tabs .tab {
+    appearance: none; border: 0; background: transparent;
+    color: var(--muted); font: inherit; font-size: 13px; font-weight: 500;
+    letter-spacing: .04em; padding: 0 16px; cursor: pointer; position: relative;
+    transition: color .22s ease;
+  }
+  .top-tabs .tab::before {
+    content: ""; position: absolute; inset: 10px 4px; border-radius: 8px;
+    background: rgba(167,139,250,.0); transition: background .2s;
+  }
+  .top-tabs .tab:hover { color: var(--silver); }
+  .top-tabs .tab:hover::before { background: rgba(167,139,250,.08); }
+  .top-tabs .tab.is-active { color: var(--text); }
+  .top-tabs .tab.is-active::after {
+    content: ""; position: absolute; left: 12px; right: 12px; bottom: 0;
+    height: 2px; border-radius: 2px 2px 0 0; background: var(--accent);
+    box-shadow: 0 0 12px rgba(167,139,250,.45);
+    transform-origin: center; animation: inkIn .28s cubic-bezier(.22,1,.36,1);
+  }
+  @keyframes inkIn { from { transform: scaleX(0); opacity: 0; } to { transform: scaleX(1); opacity: 1; } }
+  .hairline { display: none; }
+
+  .body { flex: 1; display: flex; min-height: 0; padding: 0; gap: 0; }
+  .panel { background: transparent; border: 0; position: relative; min-height: 0; }
+
+  .content {
+    width: 42%; flex: none; padding: 12px 16px 12px; overflow-y: auto;
+    border-right: 1px solid var(--border-soft);
+    background: rgba(13,16,22,.4);
+    scrollbar-width: thin;
+    scrollbar-color: rgba(167,139,250,.35) transparent;
+  }
+  .page-body {
+    animation: pageIn .28s cubic-bezier(.22,1,.36,1);
+  }
+  /* 素材页空白充裕：放宽间距（行为页紧凑不变） */
+  .page-body.roomy .dropdown { margin-bottom: 14px; }
+  .page-body.roomy .section { margin: 16px 0 10px; }
+  .page-body.roomy .slider-row { margin-bottom: 12px; }
+  .page-body.roomy .row { min-height: 30px; margin-bottom: 10px; }
+  .page-body.roomy .dim { margin-top: 12px; line-height: 1.65; }
+  @keyframes pageIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: none; }
+  }
+  .preview-col {
+    flex: 1; min-width: 0; padding: 10px 16px 10px; display: flex; flex-direction: column;
+    background:
+      radial-gradient(ellipse 70% 55% at 50% 42%, rgba(76,58,122,.28), transparent 70%),
+      linear-gradient(180deg, rgba(30,37,48,.35), transparent 40%);
+  }
+  .preview-hero {
+    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    min-height: 0; gap: 0;
+  }
+
+  .btn {
+    height: 36px; padding: 0 18px; border-radius: 9px;
+    background: var(--elevated); border: 1px solid rgba(200,208,220,.08);
+    color: var(--text); font-family: inherit; font-size: 13px; font-weight: 500;
+    cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+    transition: background .18s, border-color .18s, color .18s, box-shadow .2s, transform .12s, filter .18s;
+  }
+  .btn:hover { border-color: rgba(167,139,250,.3); background: var(--surface); color: var(--title); }
+  .btn:active { transform: scale(.97); }
+  .btn.primary, .btn.is-active {
+    background: linear-gradient(180deg, #B8A4F5, #8B6FD9);
+    border-color: transparent; color: #120F1A;
+    box-shadow: 0 4px 20px rgba(167,139,250,.35);
+  }
+  .btn.primary:hover {
+    filter: brightness(1.08); box-shadow: 0 8px 32px rgba(167,139,250,.5); color: #120F1A;
+    transform: translateY(-1px);
+  }
+  .btn.primary:active { transform: scale(.97); }
+  .btn:disabled, .btn.disabled {
+    opacity: .35; cursor: default; pointer-events: none; filter: none !important; box-shadow: none !important;
+  }
+  .btn.block { width: 100%; }
+  .btn.small { height: 22px; padding: 0 8px; font-size: 11px; border-radius: 6px; }
+  #closeBtn {
+    width: 28px; height: 28px; padding: 0; border-radius: 8px;
+    background: transparent; border-color: transparent; color: var(--muted);
+  }
+  #closeBtn:hover {
+    color: #F0D0D4; background: rgba(184,92,106,.18); border-color: rgba(184,92,106,.35);
+  }
+  .ver-badge {
+    position: absolute; right: 50px; top: 13px; font-size: 11px; line-height: 1.4;
+    color: var(--muted); border: 1px solid var(--border); background: var(--elevated);
+    padding: 3px 10px; border-radius: 999px;
+  }
+
+  .section { display: flex; align-items: center; margin: 8px 0 5px; gap: 8px; }
+  .section .bar { display: none; }
+  .section h3 {
+    margin: 0; font-size: 12px; font-weight: 600; letter-spacing: .1em;
+    text-transform: uppercase; color: var(--accent-soft);
+  }
+  .section .line { flex: 1; height: 1px; background: var(--hairline); }
+  .section .reset { margin-left: auto; }
+
+  .row { display: flex; align-items: center; min-height: 27px; margin-bottom: 5px; font-size: 13px; gap: 12px; }
+  .row .spacer { flex: 1; }
+  .switch {
+    width: 40px; height: 22px; flex: none; cursor: pointer; position: relative;
+    background: var(--surface); border: 1px solid rgba(200,208,220,.1);
+    border-radius: 11px; transition: background .2s, border-color .2s, box-shadow .2s;
+  }
+  .switch .knob {
+    position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
+    background: var(--silver); transition: left .22s cubic-bezier(.22,1,.36,1), background .2s, box-shadow .2s;
+  }
+  .switch.on {
+    background: rgba(167,139,250,.35); border-color: rgba(167,139,250,.5);
+    box-shadow: 0 0 12px rgba(167,139,250,.2);
+  }
+  .switch.on .knob {
+    left: 20px; background: #F3F0FF;
+    box-shadow: 0 0 8px rgba(243,240,255,.5);
+  }
+
+  .slider-row { margin-bottom: 6px; }
+  .slider-row .head { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-bottom: 5px; }
+  .slider-row .val { color: var(--accent-soft); font-variant-numeric: tabular-nums; }
+  .slider-row input[type="range"] {
+    width: 100%; height: 4px; appearance: none; -webkit-appearance: none;
+    background: var(--surface); border: 0; border-radius: 4px; outline: none; cursor: pointer;
+  }
+  .slider-row input[type="range"]::-webkit-slider-thumb {
+    appearance: none; -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%;
+    background: #F3F0FF; border: 0;
+    box-shadow: 0 0 0 3px rgba(167,139,250,.35), 0 0 12px rgba(167,139,250,.45);
+    cursor: pointer;
+  }
+  .slider-row input[type="range"]::-moz-range-thumb {
+    width: 14px; height: 14px; border-radius: 50%; background: #F3F0FF; border: 0; cursor: pointer;
+  }
+
+  .dropdown { margin-bottom: 6px; position: relative; }
+  .dropdown .dlabel { font-size: 11px; color: var(--muted); margin-bottom: 4px; letter-spacing: .02em; }
+  .dropdown .dbtn {
+    width: 100%; height: 32px; justify-content: flex-start; padding: 0 36px 0 12px;
+    position: relative; border-radius: var(--radius-sm); background: var(--elevated);
+    border: 1px solid transparent;
+  }
+  .dropdown .dbtn:hover {
+    border-color: rgba(167,139,250,.28);
+    box-shadow: 0 0 0 3px rgba(167,139,250,.08);
+  }
+  .dropdown .dbtn::after {
+    content: ""; position: absolute; right: 14px; top: 50%;
+    width: 6px; height: 6px; border-right: 1.5px solid var(--silver); border-bottom: 1.5px solid var(--silver);
+    transform: translateY(-65%) rotate(45deg); transition: transform .12s;
+  }
+  .dropdown.open .dbtn::after { transform: translateY(-35%) rotate(225deg); }
+  .dmenu {
+    position: fixed; z-index: 60;
+    background: var(--elevated); border: 1px solid rgba(167,139,250,.22);
+    border-radius: var(--radius-sm); box-shadow: 0 16px 40px rgba(0,0,0,.45);
+    max-height: 250px; overflow-y: auto; overflow: hidden;
+    animation: dopen .12s ease-out;
+  }
+  @keyframes dopen { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  .dmenu .item { height: 34px; display: flex; align-items: center; padding: 0 12px; font-size: 13px; cursor: pointer; }
+  .dmenu .item:hover { background: var(--accent-dim); color: var(--accent-soft); }
+  .dmenu .item.current { background: var(--accent-dim); color: var(--accent-soft); }
+  .dmenu .item.current::before { content: ""; }
+  .catcher { position: fixed; inset: 0; z-index: 50; }
+
+  .preview-hero > .section { justify-content: center; margin: 0 0 4px; }
+  .preview-hero > .section h3 { letter-spacing: .14em; }
+  .preview-hero > .section .line { display: none; }
+  .preview-col .summary {
+    font-size: 12px; color: var(--muted); margin: 0 0 6px; min-height: 16px; text-align: center;
+  }
+  .stage {
+    border: 0; border-radius: 50%;
+    width: min(330px, 72%); aspect-ratio: 1; height: auto; margin: 2px auto 0;
+    display: block; overflow: hidden; position: relative;
+    background:
+      radial-gradient(circle at 38% 32%, rgba(196,181,253,.22), transparent 42%),
+      radial-gradient(circle at 50% 55%, #1a2030 0%, #0e121a 70%);
+    box-shadow:
+      0 0 0 1px rgba(167,139,250,.18),
+      0 0 60px rgba(167,139,250,.15),
+      inset 0 0 40px rgba(13,16,22,.6);
+    transition: box-shadow .35s ease;
+  }
+  .stage.playing {
+    box-shadow:
+      0 0 0 1px rgba(196,181,253,.4),
+      0 0 80px rgba(167,139,250,.35),
+      inset 0 0 40px rgba(13,16,22,.5);
+  }
+  .timeline {
+    width: min(300px, 80%); margin: 6px auto 0;
+  }
+  .timeline .bar {
+    height: 3px; border-radius: 3px; background: var(--surface); overflow: hidden;
+  }
+  .timeline .fill {
+    height: 100%; width: 0%;
+    background: linear-gradient(90deg, #4C3A7A, var(--accent-soft));
+    box-shadow: 0 0 10px rgba(167,139,250,.45);
+    transition: width .08s linear;
+  }
+  .timeline .ticks {
+    display: flex; justify-content: space-between; margin-top: 6px;
+    font-size: 10px; color: var(--dim); font-variant-numeric: tabular-nums;
+  }
+  .chip {
+    font-size: 11px; color: var(--muted); padding: 4px 10px; border-radius: 999px;
+    background: rgba(167,139,250,.08); letter-spacing: .04em;
+    transition: color .2s, background .2s;
+  }
+  .chip.on { color: var(--ok); background: rgba(91,168,138,.14); }
+  /* 画布绝对居中：避免 block/grid 在圆形容器内出现左上偏移 */
+  .stage canvas {
+    display: block; border-radius: 50%;
+    position: absolute; left: 50%; top: 50%;
+    transform: translate(-50%, -50%);
+    margin: 0; max-width: none;
+  }
+  .stage canvas.circular { border-radius: 50%; }
+  .stage canvas.spin { animation: spin 12s linear infinite; }
+  /* 径向进度扫描（对齐 12.1 SetRadialProgressBarPercent；网页以 conic-gradient 模拟） */
+  .stage .sweep {
+    position: absolute; inset: 0; border-radius: 50%; display: none;
+    background: conic-gradient(from -90deg, rgba(167,139,250,.10) 0%, transparent 0%);
+    pointer-events: none;
+  }
+  @keyframes spin {
+    from { transform: translate(-50%, -50%) rotate(0deg); }
+    to { transform: translate(-50%, -50%) rotate(360deg); }
+  }
+  .stage .loading {
+    color: var(--silver); font-size: 11px; letter-spacing: .28em; text-transform: uppercase;
+    opacity: .7; position: absolute; left: 50%; top: 50%;
+    transform: translate(-50%, -50%); pointer-events: none; white-space: nowrap;
+  }
+  .pcount { font-size: 11px; color: var(--dim); margin-top: 6px; text-align: center; }
+  .pmeta {
+    display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 12px;
+    font-size: 12px; margin-top: 2px; min-height: 24px; color: var(--muted);
+  }
+  .pmeta .lab { color: var(--muted); }
+  .pmeta .val { color: var(--accent-soft); font-weight: 500; }
+  .preview-actions {
+    margin-top: 8px; display: flex; align-items: center; justify-content: center; gap: 10px;
+    padding-top: 8px; border-top: 1px solid var(--border-soft); flex: none; position: relative;
+  }
+  .preview-actions .btn { flex: none; width: 150px; }
+  .preview-actions .chip { position: absolute; right: 0; top: 50%; transform: translateY(-50%); margin-top: 4px; }
+
+  .hint { font-size: 12px; color: var(--muted); line-height: 1.6; margin-bottom: 10px; }
+  .tabs { display: flex; gap: 8px; margin-bottom: 10px; }
+  .tabs .btn { flex: 1; }
+  .form-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px 12px; margin-bottom: 10px; }
+  .form-grid .wide { grid-column: 1 / -1; }
+  .form-grid .span2 { grid-column: span 2; }
+  .field label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 6px; }
+  .field input {
+    width: 100%; height: 38px; padding: 0 12px; font-size: 13px; font-family: inherit;
+    background: var(--elevated); border: 1px solid transparent; color: var(--text);
+    outline: none; border-radius: var(--radius-sm);
+  }
+  .field input:focus {
+    border-color: rgba(167,139,250,.4);
+    box-shadow: 0 0 0 3px rgba(167,139,250,.1);
+  }
+  .status { font-size: 12px; margin: 6px 0 10px; min-height: 16px; }
+  .status.ok { color: var(--ok); }
+  .status.err { color: var(--err); }
+  .clist {
+    border: 0; background: rgba(30,37,48,.5); max-height: 150px; overflow-y: auto;
+    border-radius: var(--radius);
+  }
+  .clist .citem {
+    display: flex; align-items: center; height: 34px; padding: 0 12px; font-size: 12px;
+    border-bottom: 1px solid var(--border-soft); background: transparent;
+  }
+  .clist .citem:last-child { border-bottom: none; }
+  .clist .citem .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .clist .empty { padding: 20px; color: var(--dim); font-size: 13px; text-align: center; }
+
+  .about { padding-top: 2px; }
+  .about p { font-size: 13px; line-height: 1.65; margin: 0 0 8px; white-space: pre-line; color: var(--muted); }
+  .about .ver, .about .dim { color: var(--dim); font-size: 12px; }
+  .about .section { margin: 18px 0 8px; }
+  .about .section h3 { font-size: 12px; }
+
+  .tooltip {
+    position: fixed; z-index: 200; pointer-events: none; max-width: 260px;
+    background: var(--elevated); border: 1px solid var(--border-strong);
+    padding: 8px 12px; font-size: 12px; color: var(--text); display: none;
+    border-radius: var(--radius-sm); box-shadow: 0 12px 32px rgba(0,0,0,.4);
+  }
+  .toast {
+    position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%);
+    background: var(--elevated); border: 1px solid var(--border-strong); color: var(--text);
+    padding: 10px 18px; font-size: 13px; z-index: 300; opacity: 0; transition: opacity .2s;
+    border-radius: var(--radius-sm);
+  }
+  .reopen {
+    position: fixed; left: 50%; top: 40%; transform: translate(-50%,-50%);
+    z-index: 250; display: none;
+  }
+
+  .content::-webkit-scrollbar { width: 6px; }
+  .content::-webkit-scrollbar-thumb {
+    background: rgba(167,139,250,.28); border-radius: 6px;
+  }
+  .content::-webkit-scrollbar-track { background: transparent; }
+
+  .window { animation: winIn .4s cubic-bezier(.22,1,.36,1); }
+  @keyframes winIn {
+    from { opacity: 0; transform: translate(-50%, calc(-50% + 12px)) scale(.98); }
+    to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  }
+</style>
+</head>
+<body>
+
+<div class="window" id="win">
+  <div class="top-accent"></div>
+  <div class="header" id="dragBar">
+    <h1>moon<span class="sx">sx</span></h1>
+    <nav class="top-tabs" id="nav" aria-label="页签"></nav>
+    <span class="ver-badge">v1.6</span>
+    <button class="btn" id="closeBtn" data-tip="关闭" style="position:absolute;right:14px;top:14px">×</button>
+  </div>
+  <div class="hairline"></div>
+  <div class="body">
+    <main class="panel content" id="content"></main>
+    <aside class="panel preview-col" id="previewCol">
+      <div class="preview-hero">
+      <div class="section" style="margin-top:0"><span class="bar"></span><h3>预览</h3><span class="line"></span></div>
+      <div class="summary" id="summary"></div>
+      <div class="stage" id="stage"><span class="loading" id="stageLoading">Still</span><canvas id="cv" width="300" height="300" style="display:none"></canvas><div class="sweep" id="sweep"></div></div>
+      <div class="pcount" id="pcount"></div>
+      <div class="pmeta" id="pmeta"></div>
+      <div class="timeline" id="timeline">
+        <div class="bar"><div class="fill" id="tlFill"></div></div>
+        <div class="ticks"><span id="tlNow">0:00</span><span id="tlEnd">0:00</span></div>
+      </div>
+      </div>
+      <div class="preview-actions">
+        <button class="btn primary" id="testBtn" data-tip="按当前设置完整试播一次">试播</button>
+        <button class="btn" id="stopBtn" data-tip="同时停止动画与音乐">停止</button>
+        <span class="chip" id="chipStatus">就绪</span>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<button class="btn primary reopen" id="reopenBtn">/moonsx 重新打开设置</button>
+<div class="tooltip" id="tooltip"></div>
+<div class="toast" id="toast"></div>
+<audio id="bgm" preload="auto"></audio>
+
+<script>
+(function () {
+  "use strict";
+
+  // ============ catalog（与 Src/MediaCatalog.lua 一致） ============
+  var TEXTURES = {
+    pedro: { name: "Pedro", atlas: "pedro-atlas.png?v=4096", atlasWidth: 4096, atlasHeight: 4096, frameWidth: 341, frameHeight: 341, columns: 12, totalFrames: 138, fps: 24, sound: "pedro" },
+    sailormoon: { name: "Sailor Moon", atlas: "sailormoon-atlas.png", atlasWidth: 2048, atlasHeight: 4096, frameWidth: 192, frameHeight: 192, columns: 8, totalFrames: 121, fps: 20, sound: "sailormoon" },
+    supermarket: { name: "佐佐木和山田小姐", atlas: "supermarket-atlas.png?v=9", atlasWidth: 4096, atlasHeight: 4096, frameWidth: 256, frameHeight: 256, columns: 16, totalFrames: 256, fps: 6.4, duration: 40, circular: true, sound: "supermarket" },
+    wukong: { name: "黑神话·悟空", atlas: "wukong-atlas.png?v=4", atlasWidth: 4096, atlasHeight: 4096, frameWidth: 256, frameHeight: 256, columns: 16, totalFrames: 256, fps: 6.4, duration: 40, circular: true, sound: "wukong" }
+  };
+  var SOUNDS = {
+    pedro: { name: "Pedro", url: "../Media/Music/pedro.ogg", duration: 40.24 },
+    sailormoon: { name: "Sailor Moon", url: "../Media/Music/sailormoon.ogg", duration: 38.42 },
+    nightdance: { name: "NIGHT DANCER (imase)", url: "../Media/Music/nightdance.ogg", duration: 38.93 },
+    supermarket: { name: "佐佐木和山田小姐（配音）", url: "../Media/Music/supermarket.ogg?v=cut40ih", duration: 40.0 },
+    wukong: { name: "黑神话·悟空", url: "../Media/Music/wukong.ogg", duration: 40 }
+  };
+  var CHANNELS = [
+    { key: "Master", name: "主音量" }, { key: "SFX", name: "音效 (SFX)" },
+    { key: "Music", name: "音乐" }, { key: "Ambience", name: "环境音" }, { key: "Dialog", name: "对话" }
+  ];
+  var THEMES = [
+    { key: "moonlight", name: "月紫月光" }
+  ];
+  var NAV = [
+    { key: "media", name: "素材" }, { key: "behavior", name: "行为" },
+    { key: "custom", name: "自定义" }, { key: "about", name: "关于" }
+  ];
+
+  // ============ db（对齐 SavedVariables 语义） ============
+  var db = {
+    selectedTexture: "supermarket", selectedSound: "supermarket", selectedChannel: "Master",
+    randomize: false, randomMix: false, moveMode: false, stopGameMusic: false,
+    displaySize: 256, keepAspect: true,
+    theme: localStorage.getItem("moonsx.theme") || "moonlight",
+    trigger: { duration: 40, cooldown: 0, onlyInInstance: false, onlyInCombat: false, enableAnimation: true, enableSound: true }
+  };
+  var customTextures = {}; // key -> {name, params...}
+  var customSounds = {};
+
+  var $ = function (id) { return document.getElementById(id); };
+  var root = document.documentElement;
+  root.dataset.theme = THEMES.some(function (t) { return t.key === db.theme; }) ? db.theme : "moonlight";
+
+  // ============ 通知 / 提示泡 ============
+  var toastTimer = null;
+  function toast(msg) {
+    var el = $("toast");
+    el.textContent = msg;
+    el.style.opacity = "1";
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.style.opacity = "0"; }, 1800);
+  }
+  var tooltip = $("tooltip");
+  document.addEventListener("mouseover", function (e) {
+    var t = e.target.closest("[data-tip]");
+    if (!t) return;
+    tooltip.textContent = t.getAttribute("data-tip");
+    tooltip.style.display = "block";
+  });
+  document.addEventListener("mousemove", function (e) {
+    if (tooltip.style.display !== "block") return;
+    tooltip.style.left = Math.min(e.clientX + 14, innerWidth - 270) + "px";
+    tooltip.style.top = (e.clientY + 16) + "px";
+  });
+  document.addEventListener("mouseout", function (e) {
+    if (e.target.closest("[data-tip]")) tooltip.style.display = "none";
+  });
+
+  // ============ 下拉（捕手 + ESC 逐层 + » 标记 + 120ms 动效） ============
+  var openDropdown = null;
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && openDropdown) { openDropdown.close(); }
+  });
+
+  function createDropdown(parent, label, getItems, getCurrent, onSelect, tip) {
+    var wrap = document.createElement("div");
+    wrap.className = "dropdown";
+    var lab = document.createElement("div");
+    lab.className = "dlabel"; lab.textContent = label;
+    var btn = document.createElement("button");
+    btn.className = "btn dbtn";
+    if (tip) btn.setAttribute("data-tip", tip);
+    wrap.appendChild(lab); wrap.appendChild(btn);
+    parent.appendChild(wrap);
+
+    var menu = null, catcher = null;
+    function refresh() {
+      var cur = getCurrent();
+      var found = getItems().filter(function (i) { return i.key === cur; })[0];
+      btn.textContent = found ? found.name : (cur || "请选择");
+    }
+    // 单一关闭出口：菜单/捕手必同撤，否则捕手残留会挡住整页点击
+    function close() {
+      if (menu) { menu.remove(); menu = null; }
+      if (catcher) { catcher.remove(); catcher = null; }
+      wrap.classList.remove("open");
+      if (openDropdown && openDropdown.close === close) openDropdown = null;
+    }
+    btn.addEventListener("click", function () {
+      if (menu) { close(); return; }
+      if (openDropdown) openDropdown.close();
+      menu = document.createElement("div");
+      menu.className = "dmenu";
+      var cur = getCurrent();
+      getItems().forEach(function (item) {
+        var it = document.createElement("div");
+        it.className = "item" + (item.key === cur ? " current" : "");
+        it.textContent = item.name;
+        it.addEventListener("click", function () {
+          onSelect(item.key); refresh(); close();
+        });
+        menu.appendChild(it);
+      });
+      catcher = document.createElement("div");
+      catcher.className = "catcher";
+      catcher.addEventListener("click", close);
+      document.body.appendChild(catcher);
+      var br = btn.getBoundingClientRect();
+      menu.style.left = br.left + "px";
+      menu.style.top = (br.bottom + 3) + "px";
+      menu.style.width = br.width + "px";
+      document.body.appendChild(menu);
+      wrap.classList.add("open");
+      openDropdown = { close: close };
+    });
+    refresh();
+    return { refresh: refresh, close: function () { close(); }, el: wrap };
+  }
+
+  // ============ 开关 / 滑块 / 区块 ============
+  function createToggleRow(parent, label, get, set, tip) {
+    var row = document.createElement("div");
+    row.className = "row";
+    var span = document.createElement("span"); span.textContent = label;
+    var spacer = document.createElement("span"); spacer.className = "spacer";
+    var sw = document.createElement("div");
+    sw.className = "switch" + (get() ? " on" : "");
+    if (tip) sw.setAttribute("data-tip", tip);
+    var knob = document.createElement("div"); knob.className = "knob";
+    sw.appendChild(knob);
+    sw.addEventListener("click", function () {
+      set(!get());
+      sw.classList.toggle("on", !!get());
+    });
+    row.appendChild(span); row.appendChild(spacer); row.appendChild(sw);
+    parent.appendChild(row);
+    return { refresh: function () { sw.classList.toggle("on", !!get()); }, el: row };
+  }
+
+  function createSliderRow(parent, label, opts) {
+    var wrap = document.createElement("div");
+    wrap.className = "slider-row";
+    var head = document.createElement("div"); head.className = "head";
+    var lab = document.createElement("span"); lab.textContent = label;
+    var val = document.createElement("span"); val.className = "val";
+    head.appendChild(lab); head.appendChild(val);
+    var input = document.createElement("input");
+    input.type = "range"; input.min = opts.min; input.max = opts.max; input.step = opts.step;
+    if (opts.tooltip) input.setAttribute("data-tip", opts.tooltip);
+    function fmt(v) { return opts.format ? opts.format(v) : v; }
+    input.addEventListener("input", function () {
+      var v = Math.round(parseFloat(input.value) / opts.step) * opts.step;
+      val.textContent = fmt(v);
+      opts.set(v);
+    });
+    wrap.appendChild(head); wrap.appendChild(input);
+    parent.appendChild(wrap);
+    function refresh() {
+      var v = opts.get();
+      input.value = v;
+      val.textContent = fmt(v);
+    }
+    refresh();
+    return { refresh: refresh, el: wrap };
+  }
+
+  function createSection(parent, title, onReset) {
+    var sec = document.createElement("div");
+    sec.className = "section";
+    var bar = document.createElement("span"); bar.className = "bar";
+    var h = document.createElement("h3"); h.textContent = title;
+    var line = document.createElement("span"); line.className = "line";
+    sec.appendChild(bar); sec.appendChild(h); sec.appendChild(line);
+    if (onReset) {
+      var btn = document.createElement("button");
+      btn.className = "btn small reset";
+      btn.textContent = "恢复默认";
+      btn.setAttribute("data-tip", "恢复本区块设置为默认值");
+      btn.addEventListener("click", onReset);
+      sec.appendChild(btn);
+    }
+    parent.appendChild(sec);
+    return sec;
+  }
+
+  function createButton(parent, text, opts) {
+    opts = opts || {};
+    var btn = document.createElement("button");
+    btn.className = "btn" + (opts.primary ? " primary" : "") + (opts.block ? " block" : "");
+    btn.textContent = text;
+    if (opts.tip) btn.setAttribute("data-tip", opts.tip);
+    if (opts.onClick) btn.addEventListener("click", opts.onClick);
+    parent.appendChild(btn);
+    return btn;
+  }
+
+  function createHint(parent, text, cls) {
+    var p = document.createElement("div");
+    p.className = cls || "hint";
+    p.textContent = text;
+    parent.appendChild(p);
+    return p;
+  }
+
+  // ============ 预览引擎（对齐 PreviewPane：试播前静态首帧 / 会话期间推进 / 帧计数 / 元数据） ============
+  var cv = $("cv"), ctx = cv.getContext("2d");
+  var stageLoading = $("stageLoading");
+  var atlasCache = {};
+  var preview = { params: null, img: null, frame: 0, accum: 0 };
+  var session = null; // { until, timer }
+  var bgm = $("bgm");
+
+  function textureList() {
+    var items = [];
+    Object.keys(TEXTURES).forEach(function (k) { items.push({ key: k, name: TEXTURES[k].name }); });
+    Object.keys(customTextures).forEach(function (k) { items.push({ key: k, name: customTextures[k].name + "（自定义）" }); });
+    return items;
+  }
+  function soundList() {
+    var items = [];
+    Object.keys(SOUNDS).forEach(function (k) { items.push({ key: k, name: SOUNDS[k].name }); });
+    Object.keys(customSounds).forEach(function (k) { items.push({ key: k, name: customSounds[k].name + "（自定义）" }); });
+    return items;
+  }
+  function texOf(key) { return TEXTURES[key] || customTextures[key]; }
+  function sndOf(key) { return SOUNDS[key] || customSounds[key]; }
+
+  function channelName(key) {
+    var f = CHANNELS.filter(function (c) { return c.key === key; })[0];
+    return f ? f.name : key;
+  }
+
+  function loadAtlas(key, cb) {
+    var t = texOf(key);
+    if (!t) return cb(null);
+    if (atlasCache[key]) return cb(atlasCache[key]);
+    stageLoading.style.display = "block";
+    stageLoading.textContent = "载入图集…";
+    var img = new Image();
+    img.onload = function () { atlasCache[key] = img; cb(img); };
+    img.onerror = function () { cb(null); };
+    img.src = t.atlas;
+  }
+
+  function fitCanvas(t) {
+    // 以舞台内切正方形居中铺满；圆形素材填满圆框，避免视觉偏移
+    var stage = document.getElementById("stage");
+    var box = Math.min(stage.clientWidth, stage.clientHeight);
+    if (!(box > 0)) box = 300;
+    var sizeScale = Math.min(db.displaySize, 256) / 256;
+    var base = Math.max(24, Math.floor(box * (t.circular ? 1 : sizeScale)));
+    var w, h;
+    if (t.circular) {
+      w = h = box; // 与圆框同径，绝对居中
+    } else if (db.keepAspect) {
+      var s = base / Math.max(t.frameWidth, t.frameHeight, 1);
+      w = t.frameWidth * s; h = t.frameHeight * s;
+    } else {
+      w = h = base;
+    }
+    w = Math.min(w, box); h = Math.min(h, box);
+    // 位图尺寸与 CSS 显示一致，避免 draw 区域小于 canvas 导致偏左上
+    var bw = Math.max(1, Math.round(w));
+    var bh = Math.max(1, Math.round(h));
+    if (cv.width !== bw) cv.width = bw;
+    if (cv.height !== bh) cv.height = bh;
+    cv.style.width = bw + "px";
+    cv.style.height = bh + "px";
+  }
+
+  function drawFrame(i) {
+    var t = preview.params, img = preview.img;
+    if (!t || !img) return;
+    var col = i % t.columns, row = Math.floor(i / t.columns);
+    var sx = col * t.frameWidth, sy = row * t.frameHeight;
+    var scaleX = img.naturalWidth / t.atlasWidth, scaleY = img.naturalHeight / t.atlasHeight;
+    var cw = cv.width, ch = cv.height;
+    ctx.clearRect(0, 0, cw, ch);
+    ctx.drawImage(img, sx * scaleX, sy * scaleY, t.frameWidth * scaleX, t.frameHeight * scaleY, 0, 0, cw, ch);
+  }
+
+  function refreshPreview() {
+    var t = texOf(db.selectedTexture);
+    if (!t) { cv.style.display = "none"; stageLoading.style.display = "block"; return; }
+    preview.params = t;
+    preview.frame = 0; preview.accum = 0;
+    cv.className = t.circular ? "circular" : ""; // spin 仅会话期间挂载
+    fitCanvas(t);
+    loadAtlas(db.selectedTexture, function (img) {
+      if (!img) { stageLoading.textContent = "图集载入失败"; return; }
+      preview.img = img;
+      stageLoading.style.display = "none";
+      cv.style.display = "block";
+      drawFrame(0);
+    });
+    var s = sndOf(db.selectedSound);
+    $("summary").textContent = (t.name) + " · " + (s ? s.name : "—") + " · " + channelName(db.selectedChannel);
+    var round = t.fps > 0 ? (t.totalFrames / t.fps) : 0;
+    var dur = t.duration || db.trigger.duration || Math.round(round) || 0;
+    $("pcount").textContent = "帧 1 / " + t.totalFrames;
+    var fpsText = t.fps + " fps" + (t.circular ? " · 圆形" + (t.spin ? "旋转" : "") : "");
+    var music = s && s.duration ? s.duration.toFixed(1) + " 秒" : "时长未知";
+    $("pmeta").innerHTML =
+      '<span class="lab">帧数</span><span class="val">' + t.totalFrames + '</span>' +
+      '<span class="lab">帧率</span><span class="val">' + fpsText + '</span>' +
+      '<span class="lab">一轮</span><span class="val">' + round.toFixed(1) + ' 秒</span>' +
+      '<span class="lab">音乐</span><span class="val">' + music + '</span>';
+    if ($("tlEnd")) {
+      var m = Math.floor(dur / 60), sec = Math.floor(dur % 60);
+      $("tlEnd").textContent = m + ":" + String(sec).padStart(2, "0");
+    }
+    if ($("tlFill") && !session) $("tlFill").style.width = "0%";
+    if ($("tlNow") && !session) $("tlNow").textContent = "0:00";
+  }
+
+  // 预览循环：仅试播会话期间推进帧，其余时间静态展示首帧
+  var last = 0;
+  function tick(ts) {
+    var dt = last ? (ts - last) / 1000 : 0;
+    last = ts;
+    var t = preview.params;
+    if (t && preview.img && session) {
+      preview.accum += dt;
+      var step = 1 / t.fps;
+      while (preview.accum >= step) {
+        preview.accum -= step;
+        preview.frame = (preview.frame + 1) % t.totalFrames;
+      }
+      drawFrame(preview.frame);
+      $("pcount").textContent = "帧 " + (preview.frame + 1) + " / " + t.totalFrames;
+      if (session.until && $("tlFill")) {
+        var total = session.total || 1;
+        var left = Math.max(0, session.until - Date.now()) / 1000;
+        var elapsed = Math.max(0, total - left);
+        var p = Math.min(1, elapsed / total);
+        $("tlFill").style.width = (p * 100) + "%";
+        var sweep = $("sweep");
+        if (sweep) sweep.style.background = "conic-gradient(from -90deg, rgba(167,139,250,.10) " + (p * 100) + "%, transparent " + (p * 100) + "%)";
+        var em = Math.floor(elapsed / 60), es = Math.floor(elapsed % 60);
+        if ($("tlNow")) $("tlNow").textContent = em + ":" + String(es).padStart(2, "0");
+      }
+    }
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+
+  // ============ 试播会话（PlaybackSession 语义：音乐只播一遍、播完自动复位） ============
+  function updateTestButton() {
+    var btn = $("testBtn");
+    var chip = $("chipStatus");
+    var stage = $("stage");
+    var sweep = $("sweep");
+    if (session) {
+      btn.disabled = true; btn.textContent = "播放中…";
+      if (chip) { chip.textContent = "播放中"; chip.classList.add("on"); }
+      if (stage) stage.classList.add("playing");
+      if (sweep) sweep.style.display = "block";
+      if (stageLoading) { stageLoading.textContent = "Live"; }
+    } else {
+      btn.disabled = false; btn.textContent = "试播";
+      if (chip) { chip.textContent = "就绪"; chip.classList.remove("on"); }
+      if (stage) stage.classList.remove("playing");
+      if (sweep) { sweep.style.display = "none"; sweep.style.background = "conic-gradient(from -90deg, rgba(167,139,250,.10) 0%, transparent 0%)"; }
+      if (stageLoading && stageLoading.style.display !== "none") stageLoading.textContent = "Still";
+    }
+  }
+
+  function pickKey(map) {
+    var keys = Object.keys(map);
+    return keys[Math.floor(Math.random() * keys.length)];
+  }
+
+  function startSession() {
+    var texKey = db.selectedTexture, sndKey = db.selectedSound;
+    if (db.randomize) {
+      var allTex = Object.assign({}, TEXTURES, customTextures);
+      texKey = pickKey(allTex);
+      var bound = allTex[texKey].sound;
+      sndKey = db.randomMix ? pickKey(Object.assign({}, SOUNDS, customSounds)) : (bound && sndOf(bound) ? bound : sndKey);
+    }
+    var t = texOf(texKey);
+    var s = sndOf(sndKey);
+    if (!t) { toast("没有可用动画"); return; }
+    if (texKey !== db.selectedTexture) { db.selectedTexture = texKey; refreshPreview(); pageControls.media && pageControls.media.refresh(); }
+    var duration = t.duration || db.trigger.duration;
+    toast("试播：" + t.name + " · " + duration + " 秒");
+    if (s) {
+      bgm.src = s.url;
+      bgm.loop = false; // 音乐统一只播一遍
+      bgm.currentTime = 0;
+      bgm.play().catch(function () {});
+    }
+    if (t.circular && t.spin) { cv.classList.add("spin"); } // 会话期间才旋转
+    session = { until: Date.now() + duration * 1000, total: duration };
+    session.timer = setTimeout(stopSession, duration * 1000);
+    if ($("tlFill")) $("tlFill").style.width = "0%";
+    if ($("tlNow")) $("tlNow").textContent = "0:00";
+    updateTestButton();
+  }
+
+  function stopSession() {
+    if (!session) return;
+    clearTimeout(session.timer);
+    session = null;
+    bgm.pause(); // 停止音乐
+    cv.classList.remove("spin"); // 旋转随会话结束
+    preview.frame = 0; preview.accum = 0; // 动画复位静态首帧
+    drawFrame(0);
+    if (preview.params) {
+      $("pcount").textContent = "帧 1 / " + preview.params.totalFrames;
+    }
+    if ($("tlFill")) $("tlFill").style.width = "0%";
+    if ($("tlNow")) $("tlNow").textContent = "0:00";
+    updateTestButton();
+  }
+
+  $("testBtn").addEventListener("click", function () { if (!session) startSession(); });
+  $("stopBtn").addEventListener("click", function () { stopSession(); });
+
+  // ============ 页面 ============
+  var content = $("content");
+  var pageControls = {};
+
+  function buildMedia(page) {
+    page.classList.add("roomy");
+    var controls = {};
+    controls.texture = createDropdown(page, "动画", textureList,
+      function () { return db.selectedTexture; },
+      function (v) { db.selectedTexture = v; refreshPreview(); if (session) toast("播放中换素材：游戏内实时生效"); },
+      "选择嗜血期间播放的动画");
+    controls.sound = createDropdown(page, "音乐", soundList,
+      function () { return db.selectedSound; },
+      function (v) { db.selectedSound = v; refreshPreview(); },
+      "选择嗜血期间播放的音乐");
+
+    createSection(page, "显示", function () {
+      db.displaySize = 256; db.keepAspect = true;
+      controls.size.refresh(); controls.aspect.refresh();
+      refreshPreview();
+      toast("已恢复默认：显示");
+    });
+    controls.size = createSliderRow(page, "显示尺寸", {
+      min: 64, max: 512, step: 32,
+      get: function () { return db.displaySize; },
+      set: function (v) { db.displaySize = v; refreshPreview(); },
+      format: function (v) { return v + " 像素"; },
+      tooltip: "动画框边长（64–512 像素）"
+    });
+    controls.aspect = createToggleRow(page, "保持比例",
+      function () { return db.keepAspect; },
+      function (v) { db.keepAspect = v; refreshPreview(); },
+      "关闭后动画按正方形拉伸");
+    controls.refresh = function () {
+      controls.texture.refresh(); controls.sound.refresh();
+      controls.size.refresh(); controls.aspect.refresh();
+    };
+    return controls;
+  }
+
+  function buildBehavior(page) {
+    var controls = {};
+    createSection(page, "播放行为", function () {
+      db.randomize = false; db.randomMix = false; db.selectedChannel = "Master";
+      db.stopGameMusic = false; db.moveMode = false;
+      controls.refreshPlay();
+      toast("已恢复默认：播放行为");
+    });
+    controls.random = createToggleRow(page, "随机动画（绑定音乐）",
+      function () { return db.randomize; },
+      function (v) { db.randomize = v; controls.mix.el.style.display = v ? "" : "none"; },
+      "每次触发从素材库随机抽选，一轮内不重复");
+    controls.mix = createToggleRow(page, "随机混搭（动画与音乐分别随机）",
+      function () { return db.randomMix; },
+      function (v) { db.randomMix = v; },
+      "动画、音乐各自独立随机抽选");
+    controls.mix.el.style.display = db.randomize ? "" : "none";
+    controls.channel = createDropdown(page, "声道", function () { return CHANNELS; },
+      function () { return db.selectedChannel; },
+      function (v) { db.selectedChannel = v; refreshPreview(); },
+      "音乐使用的游戏声道");
+    controls.stopMusic = createToggleRow(page, "打断游戏音乐",
+      function () { return db.stopGameMusic; },
+      function (v) { db.stopGameMusic = v; },
+      "触发时压低游戏音乐，播放结束后恢复");
+    controls.unlock = createToggleRow(page, "解锁位置（可拖动动画框）",
+      function () { return db.moveMode; },
+      function (v) { db.moveMode = v; if (v) toast("游戏内可直接拖动动画框"); },
+      "开启后直接拖动游戏里的动画框");
+    createButton(page, "重置动画框位置", { block: true, tip: "动画框回到屏幕中央",
+      onClick: function () { toast("动画框位置已重置（游戏内生效）"); } });
+
+    createSection(page, "触发", function () {
+      db.trigger = { duration: 40, cooldown: 0, onlyInInstance: false, onlyInCombat: false, enableAnimation: true, enableSound: true };
+      controls.refreshTrigger();
+      toast("已恢复默认：触发");
+    });
+    controls.duration = createSliderRow(page, "播放时长", {
+      min: 5, max: 120, step: 5,
+      get: function () { return db.trigger.duration; },
+      set: function (v) { db.trigger.duration = v; },
+      format: function (v) { return v + " 秒"; },
+      tooltip: "嗜血期间动画/音乐的总时长（5–120 秒）"
+    });
+    controls.cooldown = createSliderRow(page, "触发冷却", {
+      min: 0, max: 600, step: 10,
+      get: function () { return db.trigger.cooldown; },
+      set: function (v) { db.trigger.cooldown = v; },
+      format: function (v) { return v === 0 ? "关闭" : v + " 秒"; },
+      tooltip: "两次自动触发之间的最小间隔，0 为不限制"
+    });
+    controls.instance = createToggleRow(page, "仅副本/地下城",
+      function () { return db.trigger.onlyInInstance; },
+      function (v) { db.trigger.onlyInInstance = v; }, "只在副本、团队本、地下城内自动触发");
+    controls.combat = createToggleRow(page, "仅战斗中",
+      function () { return db.trigger.onlyInCombat; },
+      function (v) { db.trigger.onlyInCombat = v; }, "只在战斗状态中自动触发");
+    controls.anim = createToggleRow(page, "播放动画",
+      function () { return db.trigger.enableAnimation; },
+      function (v) { db.trigger.enableAnimation = v; }, "关闭后触发时只放音乐");
+    controls.sound = createToggleRow(page, "播放音乐",
+      function () { return db.trigger.enableSound; },
+      function (v) { db.trigger.enableSound = v; }, "关闭后触发时只放动画");
+
+    controls.refreshPlay = function () {
+      controls.random.refresh(); controls.mix.refresh(); controls.channel.refresh();
+      controls.stopMusic.refresh(); controls.unlock.refresh();
+      controls.mix.el.style.display = db.randomize ? "" : "none";
+    };
+    controls.refreshTrigger = function () {
+      controls.duration.refresh(); controls.cooldown.refresh();
+      controls.instance.refresh(); controls.combat.refresh();
+      controls.anim.refresh(); controls.sound.refresh();
+    };
+    controls.refresh = function () {
+      controls.refreshPlay();
+      controls.refreshTrigger();
+    };
+    return controls;
+  }
+
+  function buildCustom(page) {
+    var controls = {};
+    var mode = "texture";
+    createHint(page, "TGA 图集放 Media\\Textures，OGG 音频放 Media\\Music；路径形如 Interface\\AddOns\\moonsx\\Media\\...（本页为浏览器仿真，添加仅存于内存）");
+
+    var tabs = document.createElement("div"); tabs.className = "tabs";
+    var animTab = createButton(tabs, "动画", { onClick: function () { setMode("texture"); } });
+    var soundTab = createButton(tabs, "音乐", { onClick: function () { setMode("sound"); } });
+    page.appendChild(tabs);
+
+    var form = document.createElement("div"); form.className = "form-grid";
+    var fields = {};
+    function field(key, label, cls, defVal) {
+      var w = document.createElement("div"); w.className = "field" + (cls ? " " + cls : "");
+      var lab = document.createElement("label"); lab.textContent = label;
+      var input = document.createElement("input");
+      if (defVal) input.value = defVal;
+      w.appendChild(lab); w.appendChild(input);
+      form.appendChild(w);
+      fields[key] = { wrap: w, input: input };
+      return fields[key];
+    }
+    field("name", "显示名称", "span2");
+    field("file", "文件名（或编码图集名）", "wide");
+    field("aw", "图集宽"); field("ah", "图集高"); field("fw", "帧宽"); field("fh", "帧高");
+    field("cols", "列数"); field("frames", "总帧数"); field("fps", "帧率", null, "20");
+    page.appendChild(form);
+
+    var texOnly = ["aw", "ah", "fw", "fh", "cols", "frames", "fps"];
+    var actionRow = document.createElement("div"); actionRow.className = "row";
+    var parseBtn = createButton(actionRow, "解析文件名", { tip: "按 aw_ah_fw_fh_c_n_fps 编码解析文件名填入参数",
+      onClick: function () {
+        // 简化版 ParseAtlasFilename：name_aw4096_ah4096_fw256_fh256_c16_n256_fps6.4.tga
+        var m = fields.file.input.value.match(/aw(\d+).*?ah(\d+).*?fw(\d+).*?fh(\d+).*?c(\d+).*?n(\d+)(?:.*?fps([\d.]+))?/i);
+        if (!m) { setStatus("解析失败：文件名不含可识别编码", true); return; }
+        fields.aw.input.value = m[1]; fields.ah.input.value = m[2];
+        fields.fw.input.value = m[3]; fields.fh.input.value = m[4];
+        fields.cols.input.value = m[5]; fields.frames.input.value = m[6];
+        if (m[7]) fields.fps.input.value = m[7];
+        if (!fields.name.input.value) fields.name.input.value = fields.file.input.value.replace(/\..*$/, "");
+        setStatus("解析成功，请核对参数后添加", false);
+      } });
+    var addBtn = createButton(actionRow, "添加 / 更新", { primary: true, onClick: addCustom });
+    actionRow.appendChild(parseBtn); actionRow.appendChild(addBtn);
+    page.appendChild(actionRow);
+
+    var status = createHint(page, "", "status");
+    function setStatus(msg, isErr) {
+      status.textContent = msg;
+      status.className = "status " + (isErr ? "err" : "ok");
+    }
+
+    createSection(page, "已添加");
+    var list = document.createElement("div"); list.className = "clist";
+    page.appendChild(list);
+
+    function refreshList() {
+      list.innerHTML = "";
+      var items = mode === "texture" ? customTextures : customSounds;
+      var keys = Object.keys(items);
+      if (!keys.length) {
+        var e = document.createElement("div"); e.className = "empty";
+        e.textContent = "（暂无自定义" + (mode === "texture" ? "动画" : "音乐") + "）";
+        list.appendChild(e); return;
+      }
+      keys.forEach(function (k) {
+        var row = document.createElement("div"); row.className = "citem";
+        var name = document.createElement("span"); name.className = "name";
+        name.textContent = items[k].name;
+        var del = document.createElement("button");
+        del.className = "btn small"; del.textContent = "删除";
+        del.addEventListener("click", function () {
+          // 两步确认（1.3.1 语义）
+          if (!del.dataset.armed) {
+            del.dataset.armed = "1"; del.textContent = "确认？";
+            setStatus("再次点击「确认？」删除：" + items[k].name, true);
+            setTimeout(function () { delete del.dataset.armed; del.textContent = "删除"; }, 3000);
+            return;
+          }
+          if (mode === "texture") delete customTextures[k]; else delete customSounds[k];
+          pageControls.media.refresh(); refreshList();
+          setStatus("已删除：" + items[k].name, false);
+        });
+        row.appendChild(name); row.appendChild(del);
+        list.appendChild(row);
+      });
+    }
+
+    function addCustom() {
+      var name = fields.name.input.value.trim();
+      var file = fields.file.input.value.trim();
+      if (!name || !file) { setStatus("请填写显示名称与文件名", true); return; }
+      var key = "custom_" + name.toLowerCase().replace(/\s+/g, "_");
+      if (mode === "texture") {
+        var nums = ["aw", "ah", "fw", "fh", "cols", "frames", "fps"].map(function (f) { return parseFloat(fields[f].input.value); });
+        if (nums.some(function (v) { return !(v > 0); })) { setStatus("图集参数需为正数", true); return; }
+        customTextures[key] = {
+          name: name, atlas: file, atlasWidth: nums[0], atlasHeight: nums[1],
+          frameWidth: nums[2], frameHeight: nums[3], columns: nums[4], totalFrames: nums[5], fps: nums[6]
+        };
+        setStatus("已添加动画：" + key, false);
+      } else {
+        customSounds[key] = { name: name, url: file };
+        setStatus("已添加音乐：" + key, false);
+      }
+      pageControls.media.refresh(); refreshList();
+    }
+
+    function setMode(m) {
+      mode = m;
+      animTab.classList.toggle("is-active", m === "texture");
+      soundTab.classList.toggle("is-active", m === "sound");
+      texOnly.forEach(function (f) { fields[f].wrap.style.display = m === "texture" ? "" : "none"; });
+      parseBtn.style.display = m === "texture" ? "" : "none";
+      setStatus(m === "texture" ? "TGA 精灵图集 → Media\\Textures" : "OGG 音频 → Media\\Music", false);
+      refreshList();
+    }
+    setMode("texture");
+    controls.refresh = refreshList;
+    return controls;
+  }
+
+  function buildAbout(page) {
+    var wrap = document.createElement("div"); wrap.className = "about";
+    var v = document.createElement("p"); v.className = "dim";
+    v.textContent = "版本 1.6 · Midnight（12.x）";
+    wrap.appendChild(v);
+    createSection(wrap, "使用");
+    var u = document.createElement("p");
+    u.textContent = "· /moonsx 或 /msx 打开设置\n· 检测到嗜血类 debuff 时自动播放\n· 右侧预览静态展示首帧；「试播」完整播放，「停止」同时停画停声";
+    wrap.appendChild(u);
+    createSection(wrap, "内置素材");
+    var c = document.createElement("p");
+    c.textContent = "· 佐佐木和山田小姐（配音）\n· Pedro · Sailor Moon · 黑神话·悟空\n· NIGHT DANCER（imase）可选手动配对";
+    wrap.appendChild(c);
+    createSection(wrap, "版权");
+    var cr = document.createElement("p"); cr.className = "dim";
+    cr.textContent = "内置动画与音乐的著作权归原作者及权利人所有。本插件仅供个人娱乐与非商业展示，不主张版权；权利人可联系移除。";
+    wrap.appendChild(cr);
+    page.appendChild(wrap);
+    return { refresh: function () {} };
+  }
+
+  // ============ 导航 ============
+  var builders = { media: buildMedia, behavior: buildBehavior, custom: buildCustom, about: buildAbout };
+  var pages = {};
+  var nav = $("nav");
+  NAV.forEach(function (item) {
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "tab";
+    btn.textContent = item.name;
+    btn.addEventListener("click", function () { setActive(item.key); });
+    nav.appendChild(btn);
+    item.btn = btn;
+
+    var page = document.createElement("div");
+    page.className = "page-body";
+    page.style.display = "none";
+    content.appendChild(page);
+    pages[item.key] = page;
+    pageControls[item.key] = builders[item.key](page);
+  });
+
+  function setActive(key) {
+    NAV.forEach(function (item) {
+      item.btn.classList.toggle("is-active", item.key === key);
+      var show = item.key === key;
+      pages[item.key].style.display = show ? "" : "none";
+      if (show) {
+        pages[item.key].classList.remove("page-body");
+        void pages[item.key].offsetWidth;
+        pages[item.key].classList.add("page-body");
+      }
+    });
+    if (openDropdown) openDropdown.close();
+    if (pageControls[key] && pageControls[key].refresh) pageControls[key].refresh();
+  }
+  setActive("media");
+
+  // ============ 窗口：拖拽持久化 + 关闭/重开 ============
+  var win = $("win");
+  var savedPos = null;
+  try { savedPos = JSON.parse(localStorage.getItem("moonsx.winpos") || "null"); } catch (e) {}
+  if (savedPos && typeof savedPos.x === "number") {
+    win.style.left = savedPos.x + "px"; win.style.top = savedPos.y + "px"; win.style.transform = "none";
+  }
+  var drag = null;
+  $("dragBar").addEventListener("mousedown", function (e) {
+    if (e.target.closest("button")) return;
+    // 菜单已改为 fixed 挂 body，拖拽前关闭，避免滞留原位
+    if (openDropdown) openDropdown.close();
+    var r = win.getBoundingClientRect();
+    drag = { dx: e.clientX - r.left, dy: e.clientY - r.top };
+    win.style.transform = "none";
+  });
+  document.addEventListener("mousemove", function (e) {
+    if (!drag) return;
+    win.style.left = Math.max(0, Math.min(innerWidth - 200, e.clientX - drag.dx)) + "px";
+    win.style.top = Math.max(0, Math.min(innerHeight - 100, e.clientY - drag.dy)) + "px";
+  });
+  document.addEventListener("mouseup", function () {
+    if (!drag) return;
+    drag = null;
+    localStorage.setItem("moonsx.winpos", JSON.stringify({ x: parseInt(win.style.left), y: parseInt(win.style.top) }));
+  });
+
+  $("closeBtn").addEventListener("click", function () {
+    if (openDropdown) openDropdown.close();
+    stopSession();
+    win.style.display = "none";
+    $("reopenBtn").style.display = "block";
+  });
+  $("reopenBtn").addEventListener("click", function () {
+    win.style.display = "";
+    $("reopenBtn").style.display = "none";
+    Object.keys(pageControls).forEach(function (k) { pageControls[k].refresh && pageControls[k].refresh(); });
+    refreshPreview();
+  });
+
+  refreshPreview();
+  updateTestButton();
+})();
+</script>
+</body>
+</html>

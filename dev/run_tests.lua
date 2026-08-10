@@ -14,7 +14,7 @@ end
 local root = script_dir()
 root = root:gsub("[\\/]+$", "")
 
-package.path = root .. "\\?.lua;" .. root .. "\\?\\init.lua;" .. package.path
+package.path = root .. "/?.lua;" .. root .. "/?/init.lua;" .. package.path
 
 local passed = 0
 local failed = 0
@@ -72,7 +72,7 @@ end
 print("== moonsx offline tests ==")
 
 -- Fresh addon load for shared environment; individual tests may reset db/mock
-local moonsx = dofile(root .. "\\load_addon.lua")
+local moonsx = dofile(root .. "/load_addon.lua")
 _G.moonsx = moonsx
 
 -- Quiet PoT size notices during InitDb in offline tests
@@ -84,13 +84,22 @@ function moonsx:Notify(message, isError)
     return _notify(self, message, isError)
 end
 
-local tests_dir = root .. "\\tests"
+-- 跨平台列出 test_*.lua；按文件名排序保证顺序稳定
+local isWindows = package.config:sub(1, 1) == "\\"
+local tests_dir = root .. "/tests"
 local list = {}
-local pipe = io.popen('dir /b "' .. tests_dir .. '\\test_*.lua" 2>nul')
+local cmd
+if isWindows then
+    cmd = 'dir /b "' .. tests_dir .. '\\test_*.lua" 2>nul'
+else
+    cmd = 'ls "' .. tests_dir .. '"/test_*.lua 2>/dev/null'
+end
+local pipe = io.popen(cmd)
 if pipe then
     for line in pipe:lines() do
         if line and line ~= "" then
-            table.insert(list, tests_dir .. "\\" .. line)
+            -- Windows dir 输出文件名；Unix ls 输出完整路径，统一保留文件名
+            table.insert(list, tests_dir .. "/" .. (line:gsub("^.*/", "")))
         end
     end
     pipe:close()

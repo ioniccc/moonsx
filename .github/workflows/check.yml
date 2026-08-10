@@ -1,0 +1,23 @@
+name: check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  luacheck-and-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Lua 5.1
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y lua5.1
+
+      - name: luacheck
+        run: LUA_PATH="tools/luacheck/?.lua;tools/luacheck/?/init.lua;;" lua tools/luacheck/run.lua Src
+
+      - name: offline tests
+        run: lua dev/run_tests.lua

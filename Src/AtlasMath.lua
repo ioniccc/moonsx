@@ -1,13 +1,16 @@
 moonsx.CIRCLE_MASK = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
 
 -- Midnight：SetRotation 第二参须为 vector2，不能传 "CENTER" 字符串。
+-- 中心向量不可变，模块级缓存一份，避免旋转素材每帧分配。
+local CENTER_VECTOR = CreateVector2D and CreateVector2D(0.5, 0.5) or nil
+
 function moonsx:SetTextureRotation(texture, radians)
     if not texture then
         return
     end
     radians = tonumber(radians) or 0
-    if CreateVector2D then
-        texture:SetRotation(radians, CreateVector2D(0.5, 0.5))
+    if CENTER_VECTOR then
+        texture:SetRotation(radians, CENTER_VECTOR)
     else
         texture:SetRotation(radians)
     end

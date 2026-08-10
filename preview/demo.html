@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <link rel="icon" type="image/png" href="moonsx-icon.png" />
-  <title>moonsx 场景演示</title>
+  <title>moonsx 场景演示 v1.6</title>
   <style>
     :root {
       --accent: #73bdf5;
@@ -41,6 +41,7 @@
       justify-content: space-between;
     }
     header h1 { margin: 0; font-size: 18px; color: var(--title); }
+    header h1 .ver { font-size: 12px; color: var(--muted); font-weight: 400; margin-left: 8px; }
     header .links { font-size: 13px; }
     header a { color: var(--accent); text-decoration: none; }
     main {
@@ -231,6 +232,7 @@
       border-color: rgba(128, 199, 250, 0.85);
       color: #fff;
     }
+    button.btn:disabled { opacity: 0.55; cursor: default; }
     footer {
       border-top: 1px solid var(--hair);
       background: rgba(8, 10, 15, 0.98);
@@ -263,7 +265,7 @@
 </head>
 <body>
   <header>
-    <h1>moonsx 场景演示</h1>
+    <h1>moonsx 场景演示<span class="ver">v1.6 · 触发语义同 1.4.0（TriggerBus + PlaybackSession）</span></h1>
     <div class="links"><a href="hub.html">← 预览入口</a> · <a href="supermarket.html">动画页</a></div>
   </header>
 
@@ -273,7 +275,7 @@
       <div class="scenarios">
         <button type="button" class="scenario" data-scenario="lust">
           <strong>① 团本嗜血 → 获得 Sated</strong>
-          <span>模拟副本内 UNIT_AURA：刚获得疲劳 debuff（剩余 ≥560s）时自动播放。</span>
+          <span>副本内精确扫描（remaining ≥560s）触发；3 秒后同一 debuff 重复事件演示会话级去重。</span>
         </button>
         <button type="button" class="scenario" data-scenario="lust-openworld-block">
           <strong>② 野外嗜血（仅副本开启）</strong>
@@ -281,34 +283,50 @@
         </button>
         <button type="button" class="scenario" data-scenario="test-play">
           <strong>③ 设置内试播</strong>
-          <span>等同 /moonsx → 试播，始终显示错误提示（若有）。</span>
+          <span>等同 /moonsx → 试播；播放中按钮显示「播放中…」禁用态。</span>
         </button>
         <button type="button" class="scenario" data-scenario="cooldown">
           <strong>④ 触发冷却</strong>
-          <span>连续两次 debuff 事件，第二次在冷却内被忽略。</span>
+          <span>连续两次 debuff 事件，第二次在冷却内被闸门忽略。</span>
         </button>
         <button type="button" class="scenario" data-scenario="random-bound">
-          <strong>⑤ 随机动画（绑定音乐）</strong>
-          <span>随机选动画，音乐跟随 texture.sound 配对。</span>
+          <strong>⑤ 随机动画（洗牌 · 绑定音乐）</strong>
+          <span>洗牌队列抽样，音乐跟随 texture.sound 配对。</span>
         </button>
         <button type="button" class="scenario" data-scenario="random-mix">
-          <strong>⑥ 随机混搭</strong>
-          <span>动画与音乐分别随机组合。</span>
+          <strong>⑥ 随机混搭（独立洗牌池）</strong>
+          <span>动画与音乐各自独立洗牌组合。</span>
+        </button>
+        <button type="button" class="scenario" data-scenario="shuffle">
+          <strong>⑦ 洗牌队列连抽 ×5</strong>
+          <span>4 个素材一轮内不重复，抽空后重新洗牌。</span>
+        </button>
+        <button type="button" class="scenario" data-scenario="secret-existence">
+          <strong>⑧ 仅存在性信号（12.0 受限）</strong>
+          <span>精确到期不可读，凭 addedAuras 出现信号 + auraInstanceID 去重触发。</span>
+        </button>
+        <button type="button" class="scenario" data-scenario="secret-restricted">
+          <strong>⑨ 全受限（12.1 战斗中）</strong>
+          <span>payload 完全 secret：无法自动检测，一次性提示手动兜底。</span>
+        </button>
+        <button type="button" class="scenario" data-scenario="sound-loop">
+          <strong>⑩ 短音乐只播一遍</strong>
+          <span>Sailor Moon 38.42s 音乐在 40s 触发时长内只播一遍，结束后静音至动画结束。</span>
         </button>
         <button type="button" class="scenario" data-scenario="missing-media">
-          <strong>⑦ 素材缺失容错</strong>
+          <strong>⑪ 素材缺失容错</strong>
           <span>模拟 PlaySoundFile 失败，显示 moonsx 错误提示。</span>
         </button>
         <button type="button" class="scenario" data-scenario="reset">
           <strong>重置模拟状态</strong>
-          <span>停止播放，清除 debuff 与日志。</span>
+          <span>停止播放，清除 debuff / 洗牌池 / 去重记录与日志。</span>
         </button>
       </div>
       <div class="state-box" id="stateBox">
         <div>环境：<b id="stEnv">野外</b></div>
         <div>战斗：<b id="stCombat">否</b></div>
         <div>Debuff：<b id="stDebuff">无</b></div>
-        <div>播放中：<b id="stPlaying">否</b></div>
+        <div>Session：<b id="stSession">无</b></div>
       </div>
     </section>
 
@@ -329,11 +347,11 @@
     </section>
 
     <section class="col">
-      <h2>设置（同步游戏逻辑）</h2>
+      <h2>设置（触发逻辑同 1.4.0；1.6 预览优先界面见 options.html）</h2>
       <div class="settings">
         <div class="sec">素材</div>
         <div class="field">
-          <label>动画</label>
+          <label>动画（播放中切换 = RefreshActivePlayback 实时生效）</label>
           <select id="selTexture"></select>
         </div>
         <div class="field">
@@ -348,7 +366,7 @@
         <div class="row"><span>播放动画</span><div class="sw on" data-key="enableAnimation"><i></i></div></div>
         <div class="row"><span>播放音乐</span><div class="sw on" data-key="enableSound"><i></i></div></div>
         <div class="sec">播放</div>
-        <div class="row"><span>随机动画（绑定音乐）</span><div class="sw" data-key="randomize"><i></i></div></div>
+        <div class="row"><span>随机动画（洗牌 · 绑定音乐）</span><div class="sw" data-key="randomize"><i></i></div></div>
         <div class="row" id="mixRow" style="display:none"><span>随机混搭</span><div class="sw" data-key="randomMix"><i></i></div></div>
         <div class="row"><span>解锁位置</span><div class="sw" data-key="moveMode"><i></i></div></div>
         <div class="btns">
@@ -368,16 +386,17 @@
 
   <script>
     (function () {
+      // ============ 素材 catalog（与 Src/MediaCatalog.lua 一致，含 1.4.0 实测音乐时长） ============
       var MEDIA = {
         textures: {
           supermarket: {
-            displayName: "在超市后门邂逅的两人",
-            sound: "nightdance",
-            path: "supermarket-atlas.png",
-            atlasWidth: 4096, atlasHeight: 1024,
-            frameWidth: 448, frameHeight: 448,
-            columns: 9, totalFrames: 18, fps: 0.5,
-            circular: true, spin: true, spinPeriod: 30
+            displayName: "佐佐木和山田小姐",
+            sound: "supermarket",
+            path: "supermarket-atlas.png?v=9",
+            atlasWidth: 4096, atlasHeight: 4096,
+            frameWidth: 256, frameHeight: 256,
+            columns: 16, totalFrames: 256, fps: 6.4,
+            duration: 40, circular: true
           },
           pedro: {
             displayName: "Pedro",
@@ -386,7 +405,6 @@
             atlasWidth: 4096, atlasHeight: 4096,
             frameWidth: 341, frameHeight: 341,
             columns: 12, totalFrames: 138, fps: 24
-            // 与 sailormoon 相同：矩形完整精灵，无 circular/spin
           },
           sailormoon: {
             displayName: "Sailor Moon",
@@ -394,7 +412,7 @@
             path: "sailormoon-atlas.png",
             atlasWidth: 2048, atlasHeight: 4096,
             frameWidth: 192, frameHeight: 192,
-            columns: 8, totalFrames: 121, fps: 24
+            columns: 8, totalFrames: 121, fps: 20
           },
           wukong: {
             displayName: "黑神话·悟空",
@@ -407,16 +425,17 @@
           }
         },
         sounds: {
-          nightdance: { displayName: "NIGHT DANCER (imase)", file: "../Media/Music/nightdance.ogg" },
-          sailormoon: { displayName: "Sailor Moon", file: "../Media/Music/sailormoon.ogg" },
-          pedro: { displayName: "Pedro", file: "../Media/Music/pedro.ogg" },
-          wukong: { displayName: "黑神话·悟空", file: "../Media/Music/wukong.ogg" }
+          nightdance: { displayName: "NIGHT DANCER (imase)", file: "../Media/Music/nightdance.ogg", duration: 38.93 },
+          supermarket: { displayName: "佐佐木和山田小姐（配音）", file: "../Media/Music/supermarket.ogg?v=cut40ih", duration: 40.0 },
+          sailormoon: { displayName: "Sailor Moon", file: "../Media/Music/sailormoon.ogg", duration: 38.42 },
+          pedro: { displayName: "Pedro", file: "../Media/Music/pedro.ogg", duration: 40.24 },
+          wukong: { displayName: "黑神话·悟空", file: "../Media/Music/wukong.ogg", duration: 40 }
         }
       };
 
       var db = {
         selectedTexture: "supermarket",
-        selectedSound: "nightdance",
+        selectedSound: "supermarket",
         randomize: false,
         randomMix: false,
         moveMode: false,
@@ -430,16 +449,21 @@
         }
       };
 
+      // ============ 模拟环境 + PlaybackSession（1.4.0 单一事实源） ============
       var sim = {
         inInstance: false,
         instanceType: "none",
         inCombat: false,
-        debuff: null,
-        playing: false,
+        debuff: null,          // { spellID, appId, mode: readable|existence|restricted, remaining }
         lastTriggerTime: 0,
         autoNotified: false,
-        simulateMissing: false
+        fallbackHinted: false,
+        simulateMissing: false,
+        session: null          // { textureKey, soundKey, duration, origin, timer, soundLoopTimer }
       };
+
+      var appCounter = 0;       // debuff application 序号（会话级去重的锚）
+      var lastSignalAppId = null;
 
       var anim = {
         frameIndex: 0,
@@ -447,8 +471,7 @@
         spinAngle: 0,
         params: null,
         img: null,
-        raf: null,
-        timer: null
+        raf: null
       };
 
       var els = {
@@ -461,6 +484,7 @@
         selTexture: document.getElementById("selTexture"),
         selSound: document.getElementById("selSound"),
         mixRow: document.getElementById("mixRow"),
+        btnTest: document.getElementById("btnTest"),
         gameViewport: document.getElementById("gameViewport")
       };
 
@@ -485,18 +509,37 @@
         document.getElementById("stEnv").textContent = sim.inInstance
           ? ("副本 · " + sim.instanceType) : "野外";
         document.getElementById("stCombat").textContent = sim.inCombat ? "是" : "否";
-        document.getElementById("stDebuff").textContent = sim.debuff ? ("Sated #" + sim.debuff.spellID) : "无";
-        document.getElementById("stPlaying").textContent = sim.playing ? "是" : "否";
+        var debuffText = "无";
+        if (sim.debuff) {
+          var modeText = { readable: "精确可读", existence: "仅存在性", restricted: "完全 secret" }[sim.debuff.mode] || sim.debuff.mode;
+          debuffText = "Sated #" + sim.debuff.appId + "（" + modeText + "）";
+        }
+        document.getElementById("stDebuff").textContent = debuffText;
+        document.getElementById("stSession").textContent = sim.session
+          ? (sim.session.textureKey + " · " + sim.session.duration + "s · " + sim.session.origin)
+          : "无";
         document.getElementById("pillInstance").textContent = "副本：" + (sim.inInstance ? "是" : "否");
         document.getElementById("pillInstance").classList.toggle("on", sim.inInstance);
         document.getElementById("pillCombat").textContent = "战斗：" + (sim.inCombat ? "是" : "否");
         document.getElementById("pillCombat").classList.toggle("on", sim.inCombat);
         document.getElementById("pillDebuff").textContent = "Sated：" + (sim.debuff ? "有" : "无");
         document.getElementById("pillDebuff").classList.toggle("on", !!sim.debuff);
-        document.getElementById("pillPlaying").textContent = "播放：" + (sim.playing ? "进行中" : "停止");
-        document.getElementById("pillPlaying").classList.toggle("on", sim.playing);
+        document.getElementById("pillPlaying").textContent = "播放：" + (sim.session ? "进行中" : "停止");
+        document.getElementById("pillPlaying").classList.toggle("on", !!sim.session);
       }
 
+      // 试播按钮播放中禁用态（1.4.0 UI delta）
+      function updateTestButton() {
+        if (sim.session) {
+          els.btnTest.disabled = true;
+          els.btnTest.textContent = "播放中…";
+        } else {
+          els.btnTest.disabled = false;
+          els.btnTest.textContent = "试播";
+        }
+      }
+
+      // ============ TriggerBus 闸门：开关/冷却/去重 ============
       function shouldAutoTrigger() {
         var t = db.trigger;
         if (t.onlyInInstance) {
@@ -517,14 +560,29 @@
         return null;
       }
 
+      // ============ 洗牌队列（1.4.0：一轮不重复，抽空重洗） ============
+      var shufflePools = { texture: [], sound: [] };
+
+      function nextShuffleKey(poolName, source) {
+        var pool = shufflePools[poolName];
+        if (!pool || pool.length === 0) {
+          pool = Object.keys(source);
+          for (var i = pool.length - 1; i > 0; i--) {
+            var j = Math.floor(Math.random() * (i + 1));
+            var tmp = pool[i]; pool[i] = pool[j]; pool[j] = tmp;
+          }
+          shufflePools[poolName] = pool;
+          log("洗牌池[" + poolName + "]抽空重洗 → " + pool.join(", "), "info");
+        }
+        return pool.pop();
+      }
+
       function getPlaybackPair() {
         if (db.randomize) {
-          var keys = Object.keys(MEDIA.textures);
-          var tk = keys[Math.floor(Math.random() * keys.length)];
+          var tk = nextShuffleKey("texture", MEDIA.textures);
           var tex = MEDIA.textures[tk];
           if (db.randomMix) {
-            var sks = Object.keys(MEDIA.sounds);
-            var sk = sks[Math.floor(Math.random() * sks.length)];
+            var sk = nextShuffleKey("sound", MEDIA.sounds);
             return { textureKey: tk, texture: tex, soundKey: sk, sound: MEDIA.sounds[sk] };
           }
           var sndKey = findSoundForTexture(tk, tex);
@@ -538,18 +596,19 @@
         };
       }
 
+      // 1.4.0 时长语义：素材 duration 优先（wukong 固定 40s），其余按触发时长
+      function getTriggerDuration(tex) {
+        var configured = Number(db.trigger.duration) || 40;
+        if (tex && tex.duration && tex.duration > 0) return tex.duration;
+        return configured;
+      }
+
+      // ============ 动画渲染 ============
       function drawFrame(ctx, w, h, index, angle) {
         var p = anim.params;
         if (!p) return;
         var r = w / 2;
         ctx.clearRect(0, 0, w, h);
-        if (p.placeholder) {
-          ctx.fillStyle = p.placeholder;
-          ctx.beginPath(); ctx.arc(r, r, r, 0, Math.PI * 2); ctx.fill();
-          ctx.fillStyle = "#fff"; ctx.font = "14px sans-serif"; ctx.textAlign = "center";
-          ctx.fillText(p.displayName, r, r);
-          return;
-        }
         if (!anim.img || !anim.img.complete) return;
         var col = index % p.columns;
         var row = Math.floor(index / p.columns);
@@ -565,19 +624,19 @@
         ctx.restore();
       }
 
-      function stopAnimLoop() {
+      function stopVisual() {
         if (anim.raf) cancelAnimationFrame(anim.raf);
         anim.raf = null;
-        if (anim.timer) clearTimeout(anim.timer);
-        anim.timer = null;
-        els.bgm.pause();
         els.animFrame.style.display = "none";
-        sim.playing = false;
-        syncStateUI();
+      }
+
+      function stopAudio() {
+        els.bgm.pause();
+        els.bgm.currentTime = 0;
       }
 
       function startAnimLoop(params) {
-        stopAnimLoop();
+        stopVisual();
         anim.params = params;
         anim.frameIndex = 0;
         anim.accum = 0;
@@ -596,13 +655,6 @@
         els.animFrame.classList.toggle("circular", !!(params.circular || params.spin));
         els.animLabel.style.display = db.moveMode ? "grid" : "none";
         els.animFrame.classList.toggle("move-mode", db.moveMode);
-        sim.playing = true;
-        syncStateUI();
-
-        var playSeconds = db.trigger.duration;
-        if (params.totalFrames && params.fps && !params.spin) {
-          playSeconds = Math.ceil(params.totalFrames / params.fps + 0.5);
-        }
 
         var last = performance.now();
         function tick(now) {
@@ -616,19 +668,13 @@
             anim.frameIndex = (anim.frameIndex + 1) % (params.totalFrames || 1);
           }
           drawFrame(ctx, w, h, anim.frameIndex, anim.spinAngle);
-          if (sim.playing) anim.raf = requestAnimationFrame(tick);
+          if (sim.session) anim.raf = requestAnimationFrame(tick);
         }
         anim.raf = requestAnimationFrame(tick);
-
-        anim.timer = setTimeout(function () {
-          log("播放结束（" + playSeconds + " 秒）", "info");
-          stopTrigger();
-          toast("播放结束（" + playSeconds + " 秒）", "ok");
-        }, playSeconds * 1000);
       }
 
       function playSound(sound) {
-        if (sim.simulateMissing) return { ok: false, err: "未找到音频或格式不可播放：" + (sound.displayName || "?") };
+        if (sim.simulateMissing) return Promise.resolve({ ok: false, err: "未找到音频或格式不可播放：" + (sound.displayName || "?") });
         els.bgm.src = sound.file;
         els.bgm.currentTime = 0;
         return els.bgm.play().then(function () { return { ok: true }; }).catch(function () {
@@ -636,87 +682,152 @@
         });
       }
 
-      function runPlayback() {
+      // 音乐统一只播一遍（不再到点续播）
+      function scheduleSoundLoop() {}
+
+      // ============ 播放核心：Plan → StartPlaybackSession ============
+      function trigger(fromUser) {
+        if (sim.session) {
+          if (fromUser) {
+            toast("正在播放中，请先停止再试播", "err");
+            log("Trigger() 占用：session 进行中（origin=" + sim.session.origin + "）", "warn");
+          }
+          return;
+        }
+
         var pair = getPlaybackPair();
         var t = db.trigger;
         var errors = [];
         var animOk = false, soundOk = false;
 
-        if (!t.enableAnimation && !t.enableSound) return Promise.resolve({ ok: false, err: "动画与音乐均已关闭" });
+        if (!t.enableAnimation && !t.enableSound) {
+          reportFailure("动画与音乐均已关闭", fromUser);
+          return;
+        }
 
         var chain = Promise.resolve();
-
         if (t.enableSound) {
           if (pair.sound) {
             chain = chain.then(function () {
               return playSound(pair.sound).then(function (r) {
-                if (r.ok) { soundOk = true; log("PlaySoundFile → " + pair.sound.displayName, "ok"); }
+                if (r.ok) { soundOk = true; log("PlaySoundFile → " + pair.sound.displayName + "（" + pair.sound.duration + "s）", "ok"); }
                 else { errors.push(r.err); log(r.err, "err"); }
               });
             });
           } else errors.push("未选择音乐");
         }
 
-        return chain.then(function () {
+        chain.then(function () {
           if (t.enableAnimation && pair.texture) {
             startAnimLoop(pair.texture);
             animOk = true;
             log("StartAnimation → " + pair.texture.displayName, "ok");
           } else if (t.enableAnimation) errors.push("未选择动画");
 
-          if (animOk || soundOk) {
-            sim.lastTriggerTime = Date.now() / 1000;
-            return { ok: true, pair: pair };
+          if (!(animOk || soundOk)) {
+            stopVisual();
+            stopAudio();
+            reportFailure(errors.join("；") || "没有可播放的素材", fromUser);
+            return;
           }
-          return { ok: false, err: errors.join("；") || "没有可播放的素材" };
+
+          // 一次决策：配对/时长/计时/来源
+          var session = {
+            textureKey: pair.textureKey,
+            texture: pair.texture,
+            soundKey: pair.soundKey,
+            sound: pair.sound,
+            duration: getTriggerDuration(pair.texture),
+            origin: fromUser ? "user" : "auto"
+          };
+          sim.session = session;
+          sim.lastTriggerTime = Date.now() / 1000;
+          sim.autoNotified = false; // 成功后复位失败提示（1.4.0）
+          session.timer = setTimeout(function () {
+            log("播放结束（session " + session.duration + " 秒）", "info");
+            stopTrigger();
+            toast("播放结束（" + session.duration + " 秒）", "ok");
+          }, session.duration * 1000);
+          if (soundOk) scheduleSoundLoop(session);
+
+          log("Session 开始：" + session.textureKey + " + " + session.soundKey +
+            " · " + session.duration + "s · " + session.origin, "ok");
+          if (fromUser) toast("试播中…", "ok");
+          updateTestButton();
+          syncStateUI();
         });
       }
 
-      function trigger(fromUser) {
-        if (sim.playing) {
-          log("Trigger() 跳过：已有 _triggerTimer", "warn");
-          return;
-        }
-        runPlayback().then(function (r) {
-          if (!r.ok) {
-            if (fromUser) toast(r.err, "err");
-            else if (!sim.autoNotified) { sim.autoNotified = true; toast(r.err, "err"); }
-            log("moonsx: " + r.err, "err");
-            stopAnimLoop();
-            return;
-          }
-          var p = r.pair;
-          log("触发播放：" + p.texture.displayName + " + " + p.sound.displayName, "ok");
-          if (fromUser) toast("试播中…", "ok");
-        });
+      function reportFailure(err, fromUser) {
+        if (fromUser) toast(err, "err");
+        else if (!sim.autoNotified) { sim.autoNotified = true; toast(err, "err"); }
+        log("moonsx: " + err, "err");
       }
 
       function stopTrigger() {
-        stopAnimLoop();
+        if (sim.session) {
+          if (sim.session.timer) clearTimeout(sim.session.timer);
+          if (sim.session.soundLoopTimer) clearTimeout(sim.session.soundLoopTimer);
+          sim.session = null;
+        }
+        stopVisual();
+        stopAudio();
+        updateTestButton();
+        syncStateUI();
         log("StopTrigger()", "info");
       }
 
+      // ============ UNIT_AURA：Secret 降级链（1.4.0） ============
       function onUnitAura() {
-        if (!sim.debuff) return;
+        var d = sim.debuff;
+        if (!d) return;
+        log("UNIT_AURA(player) → 0.1s 合并窗口评估", "info");
+
         if (!shouldAutoTrigger()) {
-          log("ShouldAutoTrigger() → false，忽略 UNIT_AURA", "warn");
+          log("闸门：ShouldAutoTrigger() → false，忽略", "warn");
           return;
         }
-        var remaining = sim.debuff.remaining;
-        if (remaining < 560) {
-          log("remaining=" + remaining + "s < 560，非「刚获得」，跳过", "warn");
+        if (lastSignalAppId === d.appId) {
+          log("闸门：会话级去重（application #" + d.appId + " 已庆祝过）", "warn");
           return;
         }
-        log("UNIT_AURA(player) → 检测到 Sated，remaining=" + remaining + "s", "info");
-        trigger(false);
+
+        if (d.mode === "readable") {
+          if (d.remaining >= 560) {
+            lastSignalAppId = d.appId;
+            log("路径①精确扫描：Sated remaining=" + d.remaining + "s ≥ 560 → TriggerBus 信号", "ok");
+            trigger(false);
+          } else {
+            log("路径①精确扫描：remaining=" + d.remaining + "s < 560，非「刚获得」，跳过", "warn");
+          }
+          return;
+        }
+
+        if (d.mode === "existence") {
+          lastSignalAppId = d.appId;
+          log("路径②存在性信号：精确到期不可读，凭 addedAuras 出现 + auraInstanceID 去重触发", "ok");
+          trigger(false);
+          return;
+        }
+
+        // restricted：payload 完全 secret
+        if (!sim.fallbackHinted) {
+          sim.fallbackHinted = true;
+          toast("当前环境光环数据受限，嗜血可能无法自动检测；可右键小地图手动试播", "err");
+          log("路径③全受限：无法自动检测，一次性提示手动兜底（每会话一次）", "err");
+        } else {
+          log("路径③全受限：本会话已提示过，静默", "warn");
+        }
       }
 
-      function setDebuffFresh() {
-        sim.debuff = { spellID: 57724, remaining: 598 };
+      function setDebuff(mode) {
+        appCounter++;
+        sim.debuff = { spellID: 57724, appId: appCounter, mode: mode, remaining: 598 };
         syncStateUI();
         onUnitAura();
       }
 
+      // ============ UI 绑定 ============
       function fillSelects() {
         Object.keys(MEDIA.textures).forEach(function (k) {
           var o = document.createElement("option");
@@ -732,17 +843,23 @@
         els.selSound.value = db.selectedSound;
       }
 
+      function setSw(key, on) {
+        var el = document.querySelector('.sw[data-key="' + key + '"]');
+        if (el) el.classList.toggle("on", !!on);
+      }
+
       document.querySelectorAll(".sw").forEach(function (el) {
         el.addEventListener("click", function () {
           var key = el.getAttribute("data-key");
           if (key === "onlyInInstance" || key === "onlyInCombat" || key === "enableAnimation" || key === "enableSound") {
             db.trigger[key] = !db.trigger[key];
+            el.classList.toggle("on", db.trigger[key] !== false);
           } else {
             db[key] = !db[key];
+            el.classList.toggle("on", !!db[key]);
           }
-          el.classList.toggle("on", key.indexOf("enable") === 0 ? db.trigger[key] !== false : (db.trigger[key] || db[key]));
           if (key === "randomize") els.mixRow.style.display = db.randomize ? "flex" : "none";
-          if (key === "moveMode" && sim.playing) {
+          if (key === "moveMode" && sim.session) {
             els.animFrame.classList.toggle("move-mode", db.moveMode);
             els.animLabel.style.display = db.moveMode ? "grid" : "none";
           }
@@ -751,9 +868,24 @@
 
       document.getElementById("dur").onchange = function () { db.trigger.duration = Math.max(5, Math.min(120, +this.value || 40)); };
       document.getElementById("cooldown").onchange = function () { db.trigger.cooldown = Math.max(0, +this.value || 0); };
-      els.selTexture.onchange = function () { db.selectedTexture = this.value; };
+
+      // 播放中切换素材 → RefreshActivePlayback 实时生效（1.4.0）
+      els.selTexture.onchange = function () {
+        db.selectedTexture = this.value;
+        if (sim.session && !db.randomize && sim.session.textureKey !== this.value) {
+          var tex = MEDIA.textures[this.value];
+          if (tex) {
+            sim.session.texture = tex;
+            sim.session.textureKey = this.value;
+            startAnimLoop(tex);
+            syncStateUI();
+            log("RefreshActivePlayback：播放中实时切换到 " + tex.displayName, "info");
+          }
+        }
+      };
       els.selSound.onchange = function () { db.selectedSound = this.value; };
-      document.getElementById("btnTest").onclick = function () { sim.simulateMissing = false; trigger(true); };
+
+      els.btnTest.onclick = function () { sim.simulateMissing = false; trigger(true); };
       document.getElementById("btnStop").onclick = stopTrigger;
 
       document.querySelectorAll("[data-scenario]").forEach(function (btn) {
@@ -762,31 +894,37 @@
           sim.simulateMissing = false;
           if (s === "reset") {
             sim.inInstance = false; sim.instanceType = "none"; sim.inCombat = false;
-            sim.debuff = null; sim.autoNotified = false;
+            sim.debuff = null; sim.autoNotified = false; sim.fallbackHinted = false;
+            lastSignalAppId = null; appCounter = 0;
+            shufflePools.texture = []; shufflePools.sound = [];
             db.trigger.onlyInInstance = false;
-            document.querySelector('.sw[data-key="onlyInInstance"]').classList.remove("on");
+            setSw("onlyInInstance", false);
             els.log.innerHTML = "";
             stopTrigger();
-            log("状态已重置", "info");
+            log("状态已重置（含洗牌池与去重记录）", "info");
             syncStateUI();
             return;
           }
           if (s === "lust") {
             sim.inInstance = true; sim.instanceType = "raid"; sim.inCombat = true;
             db.trigger.onlyInInstance = false;
-            document.querySelector('.sw[data-key="onlyInInstance"]').classList.remove("on");
-            log("场景：团本 Boss 战，RL 开嗜血 → 玩家获得 Sated (57724)", "info");
-            syncStateUI();
-            setDebuffFresh();
+            setSw("onlyInInstance", false);
+            log("场景：团本 Boss 战，RL 开嗜血 → 玩家获得 Sated (57724)，数据精确可读", "info");
+            setDebuff("readable");
+            setTimeout(function () {
+              if (sim.debuff) {
+                log("—— 3 秒后同一 application 再次 UNIT_AURA ——", "warn");
+                onUnitAura();
+              }
+            }, 3000);
             return;
           }
           if (s === "lust-openworld-block") {
             sim.inInstance = false; sim.inCombat = true;
             db.trigger.onlyInInstance = true;
-            document.querySelector('.sw[data-key="onlyInInstance"]').classList.add("on");
+            setSw("onlyInInstance", true);
             log("场景：野外开嗜血，仅副本=开启", "info");
-            syncStateUI();
-            setDebuffFresh();
+            setDebuff("readable");
             return;
           }
           if (s === "test-play") {
@@ -798,30 +936,64 @@
             db.trigger.cooldown = 30;
             document.getElementById("cooldown").value = 30;
             sim.inInstance = true; sim.instanceType = "party";
-            log("场景：冷却 30s，连续触发两次", "info");
-            syncStateUI();
-            setDebuffFresh();
+            log("场景：冷却 30s，连续触发两次（新 application 各一次）", "info");
+            setDebuff("readable");
             setTimeout(function () {
-              log("—— 3 秒后再次 UNIT_AURA ——", "warn");
-              setDebuffFresh();
+              log("—— 3 秒后新的嗜血 application ——", "warn");
+              setDebuff("readable");
             }, 3000);
             return;
           }
           if (s === "random-bound") {
             db.randomize = true; db.randomMix = false;
-            document.querySelector('.sw[data-key="randomize"]').classList.add("on");
-            document.querySelector('.sw[data-key="randomMix"]').classList.remove("on");
+            setSw("randomize", true); setSw("randomMix", false);
             els.mixRow.style.display = "flex";
-            log("场景：随机动画 + 绑定音乐", "info");
+            log("场景：随机动画（洗牌队列）+ 绑定音乐", "info");
             trigger(true);
             return;
           }
           if (s === "random-mix") {
             db.randomize = true; db.randomMix = true;
-            document.querySelector('.sw[data-key="randomize"]').classList.add("on");
-            document.querySelector('.sw[data-key="randomMix"]').classList.add("on");
+            setSw("randomize", true); setSw("randomMix", true);
             els.mixRow.style.display = "flex";
-            log("场景：随机混搭", "info");
+            log("场景：随机混搭（动画/音乐独立洗牌池）", "info");
+            trigger(true);
+            return;
+          }
+          if (s === "shuffle") {
+            db.randomize = true; db.randomMix = false;
+            setSw("randomize", true); setSw("randomMix", false);
+            els.mixRow.style.display = "flex";
+            log("场景：洗牌队列连续抽 5 次（4 素材一轮不重复，第 5 次重洗）", "info");
+            var picks = [];
+            for (var i = 0; i < 5; i++) picks.push(getPlaybackPair().textureKey);
+            log("抽样序列 → " + picks.join(" → "), "ok");
+            log("前 4 次互不重复；第 5 次来自重洗后的新轮次", "info");
+            return;
+          }
+          if (s === "secret-existence") {
+            sim.inInstance = true; sim.instanceType = "raid"; sim.inCombat = true;
+            log("场景：12.0 受限环境 —— 精确到期不可读，UNIT_AURA payload 可读", "info");
+            setDebuff("existence");
+            return;
+          }
+          if (s === "secret-restricted") {
+            sim.inInstance = true; sim.instanceType = "raid"; sim.inCombat = true;
+            log("场景：12.1 战斗中 —— payload 完全 secret，无法自动检测", "info");
+            setDebuff("restricted");
+            return;
+          }
+          if (s === "sound-loop") {
+            db.randomize = false; db.randomMix = false;
+            setSw("randomize", false); setSw("randomMix", false);
+            els.mixRow.style.display = "none";
+            db.selectedTexture = "pedro";
+            db.selectedSound = "sailormoon";
+            els.selTexture.value = "pedro";
+            els.selSound.value = "sailormoon";
+            db.trigger.duration = 40;
+            document.getElementById("dur").value = 40;
+            log("场景：Sailor Moon 音乐 38.42s < 触发 40s → 只播一遍不续播", "info");
             trigger(true);
             return;
           }
@@ -850,8 +1022,9 @@
 
       fillSelects();
       syncStateUI();
-      log("演示就绪。左侧选择场景，或右侧试播。", "ok");
-      log("逻辑对齐：Events.lua / Core.lua / Music.lua", "info");
+      updateTestButton();
+      log("演示就绪（v1.6 · 触发语义同 1.4.0）。左侧选择场景，或右侧试播。", "ok");
+      log("逻辑对齐：Src/TriggerBus.lua · LustTrigger.lua · Playback.lua · Sound.lua", "info");
     })();
   </script>
 </body>

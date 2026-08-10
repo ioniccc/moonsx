@@ -150,3 +150,14 @@ function moonsx:DisableMoveMode()
         frame.text:Hide()
     end
 end
+
+function moonsx:ResetAnimationPosition()
+    if self.db and self.db.pos then
+        self.db.pos.x = 0
+        self.db.pos.y = 0
+    end
+    if self.AnimFrame then
+        ApplySavedPosition(self.AnimFrame)
+    end
+    self:Notify("动画框位置已重置")
+end

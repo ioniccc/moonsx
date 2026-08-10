@@ -25,6 +25,9 @@ globals = {
     "moonsxDB",
     "SLASH_MOONSX1",
     "SlashCmdList",
+    "moonsx_OnAddonCompartmentClick",
+    "moonsx_OnAddonCompartmentEnter",
+    "moonsx_OnAddonCompartmentLeave",
 }
 
 read_globals = {
@@ -40,10 +43,18 @@ read_globals = {
     -- Namespaces
     "C_Timer",
     "C_UnitAuras",
+    "C_AddOns",
+
+    -- Combat / UI state
+    "InCombatLockdown",
 
     -- Midnight secret values
     "issecretvalue",
     "canaccessvalue",
+
+    -- Midnight 纹理/绘制
+    "CreateVector2D",
+    "GameTooltip",
 
     -- Unit / instance
     "IsInInstance",
@@ -53,6 +64,8 @@ read_globals = {
     "PlaySoundFile",
     "StopMusic",
     "StopSound",
+    "GetCVar",
+    "SetCVar",
 
     -- Frames / fonts
     "UIParent",

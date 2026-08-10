@@ -20,15 +20,44 @@ function moonsx:CreateMinimapButton()
     overlay:SetSize(54, 54)
     overlay:SetPoint("TOPLEFT")
 
-    button:SetScript("OnClick", function()
-        moonsx:OpenOptions()
+    button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    button:SetScript("OnClick", function(_, mouseButton)
+        -- 拖拽结束的抬起会跟一次 OnClick：吞掉，避免拖完误开设置
+        if button._suppressClick then
+            button._suppressClick = nil
+            return
+        end
+        if mouseButton == "RightButton" then
+            moonsx:Trigger(true)
+        else
+            moonsx:OpenOptions()
+        end
+    end)
+
+    button:SetScript("OnEnter", function(self)
+        if not GameTooltip then
+            return
+        end
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        GameTooltip:SetText("moonsx")
+        GameTooltip:AddLine("左键：设置", 0.85, 0.85, 0.85)
+        GameTooltip:AddLine("右键：试播", 0.85, 0.85, 0.85)
+        GameTooltip:AddLine("拖动：移动位置", 0.85, 0.85, 0.85)
+        GameTooltip:Show()
+    end)
+    button:SetScript("OnLeave", function()
+        if GameTooltip then
+            GameTooltip:Hide()
+        end
     end)
 
     self.minimapButton = button
     self.minimapButton:RegisterForDrag("LeftButton")
 
     self.minimapButton:SetScript("OnDragStart", function(btn)
+        btn._dragged = nil
         btn:SetScript("OnUpdate", function()
+            btn._dragged = true
             local mx, my = Minimap:GetCenter()
             local cx, cy = GetCursorPosition()
             local scale = UIParent:GetEffectiveScale()
@@ -36,7 +65,8 @@ function moonsx:CreateMinimapButton()
             cx = cx / scale
             cy = cy / scale
 
-            local angle = math.deg(math.atan2(cy - my, cx - mx))
+            -- Lua 5.3+ 语义的 atan(y, x)；atan2 已从客户端移除
+            local angle = math.deg(math.atan(cy - my, cx - mx))
             moonsx.db.minimap.angle = angle
             moonsx:UpdateMinimapButtonPosition()
         end)
@@ -45,6 +75,10 @@ function moonsx:CreateMinimapButton()
 
     self.minimapButton:SetScript("OnDragStop", function(btn)
         btn:SetScript("OnUpdate", nil)
+        if btn._dragged then
+            btn._dragged = nil
+            btn._suppressClick = true
+        end
     end)
 end
 

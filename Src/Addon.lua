@@ -36,15 +36,15 @@ function moonsx:OnInitialize()
             self:Notify("动画框初始化失败：" .. tostring(errAnim), true)
         end
 
-        local okOpt, errOpt = pcall(function()
-            self:InitOptions()
-        end)
-        if not okOpt then
-            self:Notify("设置界面初始化失败：" .. tostring(errOpt), true)
-        end
+        -- 设置窗懒创建：首次 /moonsx、小地图或插件栏打开时由 OpenOptions 兜底构建，
+        -- 加载期不建四页控件与主题注册（约 120 个重绘闭包）
 
         if self.InitMinimap then
             self:InitMinimap()
+        end
+
+        if self.UpdateLustWatch then
+            self:UpdateLustWatch()
         end
     end)
 
@@ -102,4 +102,30 @@ function moonsx:GetMediaItems(collection, markCustom)
         return a.name < b.name
     end)
     return items
+end
+
+-- 插件栏（Addon Compartment）入口：与小地图按钮一致，左键设置 / 右键试播
+function moonsx_OnAddonCompartmentClick(_, mouseButton)
+    if mouseButton == "RightButton" then
+        moonsx:Trigger(true)
+    else
+        moonsx:OpenOptions()
+    end
+end
+
+function moonsx_OnAddonCompartmentEnter(_, menuButton)
+    if not GameTooltip then
+        return
+    end
+    GameTooltip:SetOwner(menuButton, "ANCHOR_LEFT")
+    GameTooltip:SetText("moonsx")
+    GameTooltip:AddLine("左键：设置", 0.85, 0.85, 0.85)
+    GameTooltip:AddLine("右键：试播", 0.85, 0.85, 0.85)
+    GameTooltip:Show()
+end
+
+function moonsx_OnAddonCompartmentLeave()
+    if GameTooltip then
+        GameTooltip:Hide()
+    end
 end

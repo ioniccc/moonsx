@@ -1,5 +1,5 @@
 local DEFAULT_TEXTURE_KEY = "supermarket"
-local DEFAULT_SOUND_KEY = "nightdance"
+local DEFAULT_SOUND_KEY = "supermarket"
 
 local defaults = {
     selectedTexture = DEFAULT_TEXTURE_KEY,
@@ -96,6 +96,11 @@ function moonsx:InitDb()
     if self.db.minimap then
         self.db.minimap.hide = nil
     end
+    -- 1.3.1：旧的跨会话去重记录废弃（/reload 后时间基准失效会误触发），
+    -- 改由 LustTrigger 的会话级记录 + lastLustWall 墙钟到期时间负责
+    self.db.lastLustTrigger = nil
+    -- 1.5.2：主题切换机制移除，清理存量的 theme 字段
+    self.db.theme = nil
     self.builtInTextureKeys = {}
     for key in pairs(self.textures) do
         self.builtInTextureKeys[key] = true

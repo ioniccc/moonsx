@@ -12,11 +12,11 @@ local function script_dir()
 end
 
 local root = script_dir() .. ".."
--- Normalize separators for package.path
-root = root:gsub("[\\/]+$", ""):gsub("/", "\\")
+-- 统一为正斜杠：Windows 与 Unix 的 io 库均接受
+root = root:gsub("[\\/]+$", ""):gsub("\\", "/")
 
 local function join(...)
-    return table.concat({ ... }, "\\")
+    return table.concat({ ... }, "/")
 end
 
 dofile(join(root, "dev", "wow_mock.lua"))
@@ -27,7 +27,7 @@ local f = assert(io.open(tocPath, "r"))
 for line in f:lines() do
     line = line:gsub("%s+$", ""):gsub("^%s+", "")
     if line ~= "" and not line:match("^##") and not line:match("^#") then
-        line = line:gsub("/", "\\")
+        line = line:gsub("\\", "/")
         table.insert(files, line)
     end
 end

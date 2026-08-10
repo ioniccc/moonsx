@@ -10,6 +10,17 @@ local function MakeKey(name)
     end
     return key
 end
+-- 同显示名视为「更新」；撞 key 但属于不同条目时追加 _2/_3 后缀，
+-- 避免中文名被 MakeKey 清空后互相覆盖
+local function UniqueKey(baseKey, existing, displayName)
+    local key = baseKey
+    local suffix = 1
+    while existing[key] and existing[key].displayName ~= displayName do
+        suffix = suffix + 1
+        key = baseKey .. "_" .. suffix
+    end
+    return key
+end
 local function NormalizePath(path, prefix, ext)
     path = Trim(path):gsub("/", "\\")
     if path == "" then
@@ -109,6 +120,7 @@ function moonsx:MergeCustomMedia()
     if not self.db then
         return
     end
+    self:ResetShufflePools()
     for key, data in pairs(self.db.customSounds or {}) do
         if not self.builtInSoundKeys[key] and type(data) == "table" and data.path then
             self.sounds[key] = {
@@ -168,6 +180,7 @@ function moonsx:AddCustomTexture(params)
     if self.builtInTextureKeys[key] then
         key = "custom_" .. key
     end
+    key = UniqueKey(key, self.db.customTextures, displayName)
     local soundKey = params.sound and Trim(params.sound) or nil
     if soundKey == "" then
         soundKey = nil
@@ -195,6 +208,7 @@ function moonsx:AddCustomTexture(params)
     runtime.custom = true
     self.textures[key] = runtime
     self.db.selectedTexture = key
+    self:ResetShufflePools()
     return key
 end
 function moonsx:RemoveCustomTexture(key)
@@ -206,6 +220,7 @@ function moonsx:RemoveCustomTexture(key)
     if self.db.selectedTexture == key then
         self.db.selectedTexture = self:GetDefaultTextureKey()
     end
+    self:ResetShufflePools()
     return true
 end
 function moonsx:AddCustomSound(params)
@@ -224,6 +239,7 @@ function moonsx:AddCustomSound(params)
     if self.builtInSoundKeys[key] then
         key = "custom_" .. key
     end
+    key = UniqueKey(key, self.db.customSounds, displayName)
     local entry = {
         path = path,
         displayName = displayName
@@ -242,6 +258,7 @@ function moonsx:AddCustomSound(params)
         end
     end
     self.db.selectedSound = key
+    self:ResetShufflePools()
     return key
 end
 function moonsx:RemoveCustomSound(key)
@@ -253,6 +270,7 @@ function moonsx:RemoveCustomSound(key)
     if self.db.selectedSound == key then
         self.db.selectedSound = self:GetDefaultSoundKey()
     end
+    self:ResetShufflePools()
     return true
 end
 function moonsx:GetCustomTextureItems()

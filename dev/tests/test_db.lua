@@ -10,9 +10,9 @@ moonsxDB = {}
 moonsx:InitDb()
 
 T.assert_eq(moonsx.db.selectedTexture, "supermarket")
-T.assert_eq(moonsx.db.selectedSound, "nightdance")
+T.assert_eq(moonsx.db.selectedSound, "supermarket")
 T.assert_eq(moonsx:GetDefaultTextureKey(), "supermarket")
-T.assert_eq(moonsx:GetDefaultSoundKey(), "nightdance")
+T.assert_eq(moonsx:GetDefaultSoundKey(), "supermarket")
 T.assert_true(moonsx.builtInTextureKeys.sailormoon == true)
 T.assert_true(moonsx.builtInSoundKeys.pedro == true)
 ok()
@@ -22,7 +22,7 @@ moonsx.db.selectedTexture = "missing_tex"
 moonsx.db.selectedSound = "missing_snd"
 moonsx:EnsureSelectedMedia()
 T.assert_eq(moonsx.db.selectedTexture, "supermarket")
-T.assert_eq(moonsx.db.selectedSound, "nightdance")
+T.assert_eq(moonsx.db.selectedSound, "supermarket")
 ok()
 
 -- Custom texture merge then ensure keeps valid custom

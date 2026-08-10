@@ -1,6 +1,5 @@
-local frameIndex = 0
-local accum = 0
-local spinAngle = 0
+-- AdvanceFrameState 的常量 opts：避免 OnUpdate 每帧分配字面量表
+local ADVANCE_OPTS = { applySpin = true }
 
 local function IsPowerOfTwo(n)
     n = math.floor(tonumber(n) or 0)
@@ -62,9 +61,9 @@ function moonsx:StartAnimation(params)
         self:ApplyDisplaySize(params)
     end
 
-    frameIndex = 0
-    accum = 0
-    spinAngle = 0
+    -- 播放状态收编到动画框实例（替代文件级共享状态，预览/正式播放互不干扰）
+    local state = { frameIndex = 0, accum = 0, spinAngle = 0 }
+    frame._animState = state
     texture:SetTexture(params.path)
     self:SetCircularMaskEnabled(texture, params.circular and true or false)
     self:SetTextureRotation(texture, 0)
@@ -84,17 +83,16 @@ function moonsx:StartAnimation(params)
     frame:SetFrameLevel(200)
     frame:Show()
     frame:SetScript("OnUpdate", function(_, elapsed)
-        local state = { frameIndex = frameIndex, accum = accum, spinAngle = spinAngle }
         local changed
-        frameIndex, accum, spinAngle, changed = moonsx.AdvanceFrameState(state, elapsed, params, { applySpin = true })
+        state.frameIndex, state.accum, state.spinAngle, changed = moonsx.AdvanceFrameState(state, elapsed, params, ADVANCE_OPTS)
         if params.circular and params.spin then
             local period = params.spinPeriod or 30
             if period > 0 then
-                moonsx:SetTextureRotation(texture, spinAngle)
+                moonsx:SetTextureRotation(texture, state.spinAngle)
             end
         end
         if changed then
-            self:SetAtlasFrame(texture, frameIndex, params)
+            self:SetAtlasFrame(texture, state.frameIndex, params)
         end
     end)
     return true
@@ -107,6 +105,7 @@ function moonsx:StopAnimation()
     end
 
     frame:SetScript("OnUpdate", nil)
+    frame._animState = nil
     if frame.Texture then
         self:SetTextureRotation(frame.Texture, 0)
         frame.Texture:ClearAllPoints()

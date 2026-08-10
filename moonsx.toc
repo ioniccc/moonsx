@@ -1,10 +1,13 @@
 ## Interface: 120100, 120007, 120005, 120001
 ## Title: moonsx
 ## Notes: 嗜血/英勇时播放自定义动画与音乐（适配 Midnight 12.x）
-## Author: Ask0n
-## Version: 1.3
+## Author: 
+## Version: 1.6
 ## SavedVariables: moonsxDB
 ## IconTexture: Interface\AddOns\moonsx\moonsx.tga
+## AddonCompartmentFunc: moonsx_OnAddonCompartmentClick
+## AddonCompartmentFuncOnEnter: moonsx_OnAddonCompartmentEnter
+## AddonCompartmentFuncOnLeave: moonsx_OnAddonCompartmentLeave
 
 Src\Addon.lua
 Src\MediaCatalog.lua
@@ -15,9 +18,16 @@ Src\AnimationFrame.lua
 Src\Animation.lua
 Src\Sound.lua
 Src\Playback.lua
+Src\TriggerBus.lua
+Src\UI\Theme.lua
+Src\UI\Layout.lua
 Src\UI\Widgets.lua
+Src\UI\PreviewPane.lua
+Src\UI\Pages\MediaPage.lua
+Src\UI\Pages\BehaviorPage.lua
+Src\UI\Pages\CustomMediaPage.lua
+Src\UI\Pages\AboutPage.lua
 Src\UI\OptionsPanel.lua
-Src\UI\CustomMediaPanel.lua
 Src\UI\Minimap.lua
 Src\LustTrigger.lua
 Src\Bootstrap.lua

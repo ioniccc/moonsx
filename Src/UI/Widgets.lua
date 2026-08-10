@@ -1,33 +1,49 @@
+-- 控件库（1.5 重写）：全部颜色经 UI.C 取语义 token（单主题，创建时取色）。
+-- 控件契约：SetEnabled / Refresh / tooltip 全覆盖；按钮五态（idle/hover/pressed/active/disabled）。
 moonsx.UI = moonsx.UI or {}
 local UI = moonsx.UI
 
 UI.activeDropdown = nil
 
--- 月夜银青主题（舞台/分页共用）
-UI.Theme = {
-    bg = {0.043, 0.055, 0.075, 0.96},
-    panel = {0.070, 0.088, 0.112, 0.94},
-    panelInner = {0.030, 0.040, 0.055, 0.88},
-    border = {0.40, 0.66, 0.86, 0.36},
-    borderStrong = {0.55, 0.82, 1.00, 0.90},
-    accent = {0.43, 0.77, 0.94},
-    accentFill = {0.18, 0.43, 0.63, 0.92},
-    accentHover = {0.26, 0.50, 0.70, 0.55},
-    button = {0.070, 0.090, 0.120, 0.96},
-    buttonIdleBorder = {0.36, 0.56, 0.76, 0.42},
-    text = {0.93, 0.96, 0.99},
-    muted = {0.58, 0.68, 0.80},
-    title = {0.62, 0.86, 1.00},
-    hairline = {0.42, 0.68, 0.88, 0.20}
+-- 扁平硬边：WoW 无 CSS 圆角/模糊。insets=1 避免 1px 边与底色叠糊。
+local BACKDROP_FLAT = {
+    bgFile = "Interface\\Buttons\\WHITE8X8",
+    edgeFile = "Interface\\Buttons\\WHITE8X8",
+    edgeSize = 1,
+    insets = { left = 1, right = 1, top = 1, bottom = 1 }
 }
 
-local T = UI.Theme
+-- ---------- 通用小件 ----------
 
-local function Unpack(c, a)
-    return c[1], c[2], c[3], a or c[4] or 1
+local function ShowTip(widget, tip)
+    if not tip then
+        return
+    end
+    GameTooltip:SetOwner(widget, "ANCHOR_RIGHT")
+    GameTooltip:SetText(tip)
+    GameTooltip:Show()
 end
 
-function UI.CreateText(parent, text, size)
+local function HideTip(tip)
+    if tip then
+        GameTooltip:Hide()
+    end
+end
+
+-- 保留原生 SetEnabled 后包装：控件禁用 = 原生禁用 + 重绘
+local function WrapSetEnabled(widget, repaint)
+    local native = widget.SetEnabled
+    widget._widgetEnabled = true
+    widget.SetEnabled = function(self, on)
+        self._widgetEnabled = on and true or false
+        if native then
+            native(self, on)
+        end
+        repaint(self)
+    end
+end
+
+function UI.CreateText(parent, text, size, colorToken)
     local font = parent:CreateFontString(nil, "OVERLAY")
     if size == "large" then
         font:SetFontObject(GameFontNormalHuge)
@@ -37,427 +53,324 @@ function UI.CreateText(parent, text, size)
         font:SetFontObject(GameFontHighlight)
     end
     font:SetText(text)
-    font:SetTextColor(Unpack(T.text))
+    font._colorToken = colorToken or "text"
+    font:SetTextColor(UI.C(font._colorToken))
     return font
 end
 
 function UI.CreateHairline(parent, yOffset)
     local line = parent:CreateTexture(nil, "ARTWORK")
-    line:SetColorTexture(Unpack(T.hairline))
     line:SetHeight(1)
     line:SetPoint("TOPLEFT", parent, "TOPLEFT", 16, yOffset or -1)
     line:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -16, yOffset or -1)
+    line:SetColorTexture(UI.C("hairline"))
     return line
 end
 
-function UI.BindToggleButton(button, getActive, setActive, labelOn, labelOff, onChange)
-    local function Refresh()
-        local active = getActive() and true or false
-        button.label:SetText(active and labelOn or labelOff)
-        UI.SetButtonActive(button, active)
-    end
-
-    button:SetScript("OnClick", function()
-        setActive(not getActive())
-        Refresh()
-        if onChange then
-            onChange()
-        end
-    end)
-
-    Refresh()
-    return Refresh
+function UI.CreatePanel(parent)
+    local panel = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+    panel:SetBackdrop(BACKDROP_FLAT)
+    -- 靠可读描边分区；不做网页式顶光渐变（游戏内只是脏色块）
+    panel:SetBackdropColor(UI.C("panel", 0.92))
+    panel:SetBackdropBorderColor(UI.C("border"))
+    return panel
 end
 
-function UI.CreateWindow(name, width, height, titleText, subtitleText)
-    local frame = CreateFrame("Frame", name, UIParent, "BackdropTemplate")
-    frame:SetSize(width, height)
-    frame:SetPoint("CENTER")
-    frame:SetFrameStrata("DIALOG")
-    frame:SetClampedToScreen(true)
-    frame:SetMovable(true)
-    frame:EnableMouse(true)
-    frame:RegisterForDrag("LeftButton")
-    frame:SetScript("OnDragStart", function()
-        frame:StartMoving()
-    end)
-    frame:SetScript("OnDragStop", function()
-        frame:StopMovingOrSizing()
-    end)
-    frame:SetBackdrop({
-        bgFile = "Interface\\Buttons\\WHITE8X8",
-        edgeFile = "Interface\\Buttons\\WHITE8X8",
-        edgeSize = 1
-    })
-    frame:SetBackdropColor(Unpack(T.bg))
-    frame:SetBackdropBorderColor(T.border[1], T.border[2], T.border[3], 0.65)
-    frame:Hide()
+-- 顶栏页签：文字 + 底部 ink（无 wash 色块，避免低 alpha 在游戏里发脏）
+function UI.CreateTopTab(parent, text)
+    local tab = CreateFrame("Button", nil, parent)
+    tab:SetSize(72, 28)
+    tab.isActive = false
 
-    tinsert(UISpecialFrames, name)
+    local label = tab:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    label:SetPoint("CENTER", 0, 0)
+    label:SetText(text)
+    tab.label = label
 
-    local topAccent = frame:CreateTexture(nil, "ARTWORK")
-    topAccent:SetColorTexture(T.accent[1], T.accent[2], T.accent[3], 0.95)
-    topAccent:SetHeight(2)
-    topAccent:SetPoint("TOPLEFT", 0, 0)
-    topAccent:SetPoint("TOPRIGHT", 0, 0)
+    local ink = tab:CreateTexture(nil, "ARTWORK")
+    ink:SetHeight(2)
+    ink:SetPoint("BOTTOMLEFT", 10, 0)
+    ink:SetPoint("BOTTOMRIGHT", -10, 0)
+    ink:Hide()
+    tab.ink = ink
 
-    local header = CreateFrame("Frame", nil, frame)
-    header:SetPoint("TOPLEFT", 0, -2)
-    header:SetPoint("TOPRIGHT", 0, -2)
-    header:SetHeight(subtitleText and 70 or 56)
-
-    local headerWash = header:CreateTexture(nil, "BACKGROUND")
-    headerWash:SetColorTexture(T.accent[1], T.accent[2], T.accent[3], 0.07)
-    headerWash:SetAllPoints()
-
-    local brandMark = header:CreateTexture(nil, "ARTWORK")
-    brandMark:SetColorTexture(T.accent[1], T.accent[2], T.accent[3], 0.9)
-    brandMark:SetSize(8, 8)
-    brandMark:SetPoint("TOPLEFT", 24, -22)
-
-    local title = UI.CreateText(header, titleText or "", "large")
-    title:SetPoint("LEFT", brandMark, "RIGHT", 10, 1)
-    title:SetTextColor(Unpack(T.title))
-    -- Brand-forward: keep title visually dominant
-    if title.SetFontObject then
-        title:SetFontObject(GameFontNormalHuge)
+    local function Paint()
+        if tab.isActive then
+            label:SetTextColor(UI.C("title"))
+            ink:SetColorTexture(UI.C("accent"))
+            ink:Show()
+        else
+            label:SetTextColor(UI.C("muted"))
+            ink:Hide()
+        end
     end
+    tab._paint = Paint
 
-    local subtitle
-    if subtitleText then
-        subtitle = UI.CreateText(header, subtitleText, "small")
-        subtitle:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
-        subtitle:SetTextColor(Unpack(T.muted))
-    end
-
-    -- 用 ASCII "X"：WoW 默认字体常缺 ✕ 等 Unicode 叉号字形
-    local closeButton = UI.CreateButton(header, "X", 32, 32)
-    closeButton:SetPoint("TOPRIGHT", -16, -16)
-    if closeButton.label then
-        if closeButton.label.SetFontObject then
-            closeButton.label:SetFontObject(GameFontNormalLarge)
+    tab:SetScript("OnEnter", function()
+        if not tab.isActive then
+            label:SetTextColor(UI.C("text"))
         end
-        closeButton.label:SetTextColor(Unpack(T.title))
-    end
-    closeButton:SetScript("OnEnter", function(self)
-        self:SetBackdropColor(Unpack(T.accentHover))
-        self:SetBackdropBorderColor(Unpack(T.borderStrong))
-        if self.label then
-            self.label:SetTextColor(1, 1, 1)
-        end
-        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-        GameTooltip:SetText("关闭")
-        GameTooltip:Show()
     end)
-    closeButton:SetScript("OnLeave", function(self)
-        UI.SetButtonActive(self, false)
-        if self.label then
-            self.label:SetTextColor(Unpack(T.title))
-        end
-        GameTooltip:Hide()
-    end)
-    closeButton:SetScript("OnClick", function()
-        if UI.activeDropdown then
-            UI.activeDropdown()
-        end
-        GameTooltip:Hide()
-        frame:Hide()
+    tab:SetScript("OnLeave", function()
+        Paint()
     end)
 
-    local headerBottom = subtitleText and -74 or -60
-    UI.CreateHairline(frame, headerBottom)
-
-    frame.header = header
-    frame.title = title
-    frame.subtitle = subtitle
-    frame.closeButton = closeButton
-    frame.contentTop = headerBottom - 12
-    return frame
+    Paint()
+    return tab
 end
 
-function UI.CreateDivider(parent, width)
-    local line = parent:CreateTexture(nil, "ARTWORK")
-    line:SetColorTexture(Unpack(T.hairline))
-    line:SetSize(width or 200, 1)
-    return line
+function UI.SetTopTabActive(tab, active)
+    tab.isActive = active and true or false
+    if tab._paint then
+        tab._paint()
+    end
 end
 
-function UI.CreateSwitch(parent, getActive, setActive, onChange)
+-- ---------- 按钮（五态） ----------
+
+local function PaintButton(btn)
+    local label = btn.label
+    if btn._widgetEnabled == false then
+        btn:SetBackdropColor(UI.C("button", 0.55))
+        btn:SetBackdropBorderColor(UI.C("buttonIdleBorder", 0.28))
+        if label then
+            label:SetTextColor(UI.C("muted", 0.60))
+        end
+        return
+    end
+    if btn._pressed then
+        btn:SetBackdropColor(UI.C("accent", 0.65))
+        btn:SetBackdropBorderColor(UI.C("borderStrong"))
+        if label then
+            label:SetTextColor(1, 1, 1)
+        end
+    elseif btn._hover then
+        if btn.isDanger then
+            btn:SetBackdropColor(UI.C("err", 0.16))
+            btn:SetBackdropBorderColor(UI.C("err", 0.9))
+            if label then
+                label:SetTextColor(UI.C("err"))
+            end
+        elseif btn.isPrimary then
+            btn:SetBackdropColor(UI.C("accent", 1))
+            btn:SetBackdropBorderColor(UI.C("accent", 0.55))
+            if label then
+                label:SetTextColor(0.07, 0.06, 0.10, 1)
+            end
+        else
+            btn:SetBackdropColor(UI.C("panelInner", 1))
+            btn:SetBackdropBorderColor(UI.C("accent", 0.35))
+            if label then
+                label:SetTextColor(UI.C("title"))
+            end
+        end
+    elseif btn.isPrimary or btn.isActive then
+        btn:SetBackdropColor(UI.C("accent", 0.92))
+        btn:SetBackdropBorderColor(UI.C("accent", 0.35))
+        if label then
+            label:SetTextColor(0.07, 0.06, 0.10, 1)
+        end
+    else
+        btn:SetBackdropColor(UI.C("button"))
+        btn:SetBackdropBorderColor(UI.C("buttonIdleBorder", 0.35))
+        if label then
+            label:SetTextColor(UI.C("text"))
+        end
+    end
+end
+
+function UI.SetButtonActive(button, active)
+    button.isActive = active and true or false
+    PaintButton(button)
+end
+
+function UI.CreateButton(parent, text, width, height, tooltip)
+    local button = CreateFrame("Button", nil, parent, "BackdropTemplate")
+    button:SetSize(width or 120, height or 36)
+    button:SetBackdrop(BACKDROP_FLAT)
+    button.isActive = false
+    button.isPrimary = false
+    button.isDanger = false
+
+    local label = button:CreateFontString(nil, "OVERLAY")
+    label:SetFontObject(GameFontHighlight)
+    label:SetPoint("CENTER")
+    label:SetText(text)
+    button.label = label
+
+    button:SetScript("OnEnter", function(self)
+        self._hover = true
+        PaintButton(self)
+        ShowTip(self, tooltip)
+    end)
+    button:SetScript("OnLeave", function(self)
+        self._hover = false
+        self._pressed = false
+        PaintButton(self)
+        HideTip(tooltip)
+    end)
+    button:SetScript("OnMouseDown", function(self)
+        if self._widgetEnabled == false then
+            return
+        end
+        self._pressed = true
+        PaintButton(self)
+    end)
+    button:SetScript("OnMouseUp", function(self)
+        self._pressed = false
+        PaintButton(self)
+    end)
+
+    WrapSetEnabled(button, PaintButton)
+    PaintButton(button)
+    return button
+end
+
+function UI.StylePrimaryButton(button)
+    button.isPrimary = true
+    PaintButton(button)
+end
+
+-- ---------- 开关行 ----------
+
+function UI.CreateSwitch(parent, getActive, setActive, onChange, tooltip)
     local sw = CreateFrame("Button", nil, parent, "BackdropTemplate")
-    sw:SetSize(42, 22)
-    sw:SetBackdrop({
-        bgFile = "Interface\\Buttons\\WHITE8X8",
-        edgeFile = "Interface\\Buttons\\WHITE8X8",
-        edgeSize = 1
-    })
+    sw:SetSize(40, 22)
+    sw:SetBackdrop(BACKDROP_FLAT)
 
+    -- 小控件不用圆形 Mask：14–16px 上遮罩锯齿明显，方块旋钮更清晰
     local knob = sw:CreateTexture(nil, "OVERLAY")
-    knob:SetSize(16, 16)
-    knob:SetColorTexture(1, 1, 1, 0.95)
+    knob:SetSize(14, 14)
+    knob:SetColorTexture(0.953, 0.941, 1, 0.95)
 
-    local function Refresh()
+    local function Paint(self)
         local active = getActive() and true or false
-        sw.isActive = active
+        self.isActive = active
+        if self._widgetEnabled == false then
+            self:SetBackdropColor(UI.C("button", 0.55))
+            self:SetBackdropBorderColor(UI.C("buttonIdleBorder", 0.20))
+            knob:SetAlpha(0.4)
+        elseif active then
+            self:SetBackdropColor(UI.C("accent", 0.45))
+            self:SetBackdropBorderColor(UI.C("accent", 0.70))
+            knob:SetAlpha(1)
+            knob:SetColorTexture(0.953, 0.941, 1, 1)
+        else
+            self:SetBackdropColor(UI.C("panelInner"))
+            self:SetBackdropBorderColor(UI.C("buttonIdleBorder"))
+            knob:SetAlpha(0.9)
+            knob:SetColorTexture(0.788, 0.816, 0.863, 1)
+        end
+        knob:ClearAllPoints()
         if active then
-            sw:SetBackdropColor(Unpack(T.accentFill))
-            sw:SetBackdropBorderColor(Unpack(T.borderStrong))
-            knob:ClearAllPoints()
             knob:SetPoint("RIGHT", -3, 0)
         else
-            sw:SetBackdropColor(Unpack(T.button))
-            sw:SetBackdropBorderColor(Unpack(T.buttonIdleBorder))
-            knob:ClearAllPoints()
             knob:SetPoint("LEFT", 3, 0)
         end
     end
 
     sw:SetScript("OnClick", function()
         setActive(not getActive())
-        Refresh()
+        Paint(sw)
         if onChange then
             onChange()
         end
     end)
-
     sw:SetScript("OnEnter", function(self)
-        self:SetBackdropBorderColor(Unpack(T.borderStrong))
+        if self._widgetEnabled ~= false then
+            self:SetBackdropBorderColor(UI.C("borderStrong"))
+        end
+        ShowTip(self, tooltip)
+    end)
+    sw:SetScript("OnLeave", function(self)
+        Paint(self)
+        HideTip(tooltip)
     end)
 
-    sw:SetScript("OnLeave", function()
-        Refresh()
-    end)
-
-    sw.Refresh = Refresh
-    Refresh()
+    WrapSetEnabled(sw, Paint)
+    sw.Refresh = function()
+        Paint(sw)
+    end
+    Paint(sw)
     return sw
 end
 
-function UI.CreateToggleRow(parent, labelText, width, getActive, setActive, onChange)
+function UI.CreateToggleRow(parent, labelText, width, getActive, setActive, onChange, tooltip)
     local row = CreateFrame("Frame", nil, parent)
-    row:SetSize(width, 30)
+    row:SetSize(width, 26)
 
-    local label = UI.CreateText(row, labelText, "small")
+    local label = UI.CreateText(row, labelText, "small", "text")
     label:SetPoint("LEFT", 2, 0)
-    label:SetTextColor(Unpack(T.text))
+    -- 限宽截断：长标签（中英文混排）不得顶到右侧开关
+    label:SetWidth(width - 48)
+    label:SetWordWrap(false)
+    label:SetJustifyH("LEFT")
 
-    local sw = UI.CreateSwitch(row, getActive, setActive, onChange)
+    local sw = UI.CreateSwitch(row, getActive, setActive, onChange, tooltip)
     sw:SetPoint("RIGHT", -2, 0)
 
     row.label = label
     row.switch = sw
     row.Refresh = sw.Refresh
+    row.SetEnabled = function(self, on)
+        sw:SetEnabled(on)
+        self:SetAlpha(on and 1 or 0.55)
+    end
     return row
 end
 
-function UI.CreateAccentBar(parent, width, height)
-    local bar = parent:CreateTexture(nil, "ARTWORK")
-    bar:SetColorTexture(Unpack(T.accent, 0.95))
-    bar:SetSize(width or 3, height or 18)
-    return bar
-end
+-- ---------- 区块标题（可带「恢复默认」） ----------
 
-function UI.CreateSectionTitle(parent, text)
+function UI.CreateSectionTitle(parent, text, opts)
+    opts = opts or {}
     local wrap = CreateFrame("Frame", nil, parent)
-    wrap:SetSize(200, 22)
+    wrap:SetSize(opts.width or 380, 20)
 
-    local bar = UI.CreateAccentBar(wrap, 3, 16)
-    bar:SetPoint("LEFT", 0, 0)
-
-    local title = UI.CreateText(wrap, text, "medium")
-    title:SetPoint("LEFT", bar, "RIGHT", 8, 0)
-    title:SetTextColor(Unpack(T.text))
-
+    -- Moonlit：大写区段标题（柔紫）+ 发丝线，无竖条
+    local title = UI.CreateText(wrap, text, "small", "accent")
+    title:SetPoint("LEFT", 0, 0)
+    if title.SetFontObject then
+        title:SetFontObject(GameFontNormal)
+    end
     wrap.title = title
+
+    if opts.onReset then
+        local reset = UI.CreateButton(wrap, "恢复默认", 72, 20, opts.resetTooltip or "恢复本区块设置为默认值")
+        reset:SetPoint("RIGHT", 0, 0)
+        reset:SetScript("OnClick", opts.onReset)
+        wrap.resetButton = reset
+    end
+
+    if not opts.noLine then
+        local line = wrap:CreateTexture(nil, "ARTWORK")
+        line:SetHeight(1)
+        line:SetPoint("LEFT", title, "RIGHT", 10, 0)
+        if wrap.resetButton then
+            line:SetPoint("RIGHT", wrap.resetButton, "LEFT", -10, 0)
+        else
+            line:SetPoint("RIGHT", wrap, "RIGHT", 0, 0)
+        end
+        line:SetColorTexture(UI.C("hairline"))
+        wrap.line = line
+    end
+    title:SetTextColor(UI.C("accent", 0.85))
+
     return wrap
 end
 
--- tabs: { { key=, label= }, ... } ; onSelect(key)
-function UI.CreateTabBar(parent, tabs, onSelect)
-    local bar = CreateFrame("Frame", nil, parent)
-    bar:SetHeight(34)
-    bar.buttons = {}
-    bar.activeKey = tabs[1] and tabs[1].key
-
-    local function Paint(btn, active)
-        if active then
-            btn:SetBackdropColor(T.accentFill[1], T.accentFill[2], T.accentFill[3], 0.55)
-            btn:SetBackdropBorderColor(Unpack(T.borderStrong))
-            btn.label:SetTextColor(Unpack(T.text))
-        else
-            btn:SetBackdropColor(0, 0, 0, 0)
-            btn:SetBackdropBorderColor(T.border[1], T.border[2], T.border[3], 0.35)
-            btn.label:SetTextColor(Unpack(T.muted))
-        end
-    end
-
-    function bar:SetActive(key)
-        self.activeKey = key
-        for _, btn in ipairs(self.buttons) do
-            Paint(btn, btn.tabKey == key)
-        end
-        if onSelect then
-            onSelect(key)
-        end
-    end
-
-    local x = 0
-    for _, tab in ipairs(tabs) do
-        local btn = CreateFrame("Button", nil, bar, "BackdropTemplate")
-        btn:SetSize(88, 32)
-        btn:SetPoint("LEFT", x, 0)
-        btn:SetBackdrop({
-            bgFile = "Interface\\Buttons\\WHITE8X8",
-            edgeFile = "Interface\\Buttons\\WHITE8X8",
-            edgeSize = 1
-        })
-        btn.tabKey = tab.key
-        local label = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        label:SetPoint("CENTER")
-        label:SetText(tab.label)
-        btn.label = label
-        btn:SetScript("OnClick", function()
-            bar:SetActive(tab.key)
-        end)
-        btn:SetScript("OnEnter", function(self)
-            if self.tabKey ~= bar.activeKey then
-                self:SetBackdropBorderColor(Unpack(T.borderStrong))
-            end
-        end)
-        btn:SetScript("OnLeave", function(self)
-            Paint(self, self.tabKey == bar.activeKey)
-        end)
-        table.insert(bar.buttons, btn)
-        Paint(btn, tab.key == bar.activeKey)
-        x = x + 94
-    end
-
-    bar:SetWidth(math.max(x, 1))
-    return bar
-end
-
-function UI.CreatePanel(parent)
-    local panel = CreateFrame("Frame", nil, parent, "BackdropTemplate")
-    panel:SetBackdrop({
-        bgFile = "Interface\\Buttons\\WHITE8X8",
-        edgeFile = "Interface\\Buttons\\WHITE8X8",
-        edgeSize = 1
-    })
-    panel:SetBackdropColor(Unpack(T.panel))
-    panel:SetBackdropBorderColor(Unpack(T.border))
-
-    local topGlow = panel:CreateTexture(nil, "BACKGROUND", nil, 1)
-    topGlow:SetColorTexture(T.accent[1], T.accent[2], T.accent[3], 0.06)
-    topGlow:SetPoint("TOPLEFT", 1, -1)
-    topGlow:SetPoint("TOPRIGHT", -1, -1)
-    topGlow:SetHeight(48)
-
-    local leftEdge = panel:CreateTexture(nil, "ARTWORK")
-    leftEdge:SetColorTexture(Unpack(T.accent, 0.55))
-    leftEdge:SetWidth(2)
-    leftEdge:SetPoint("TOPLEFT", 0, 0)
-    leftEdge:SetPoint("BOTTOMLEFT", 0, 0)
-
-    return panel
-end
-
-function UI.SetButtonActive(button, active)
-    button.isActive = active and true or false
-    if button.isActive then
-        button:SetBackdropColor(Unpack(T.accentFill))
-        button:SetBackdropBorderColor(Unpack(T.borderStrong))
-        if button.label then
-            button.label:SetTextColor(1, 1, 1)
-        end
-    else
-        button:SetBackdropColor(Unpack(T.button))
-        button:SetBackdropBorderColor(Unpack(T.buttonIdleBorder))
-        if button.label then
-            button.label:SetTextColor(Unpack(T.text))
-        end
-    end
-end
-
-function UI.CreateButton(parent, text, width, height)
-    local button = CreateFrame("Button", nil, parent, "BackdropTemplate")
-
-    button:SetSize(width or 120, height or 32)
-    button:SetBackdrop({
-        bgFile = "Interface\\Buttons\\WHITE8X8",
-        edgeFile = "Interface\\Buttons\\WHITE8X8",
-        edgeSize = 1
-    })
-    button.isActive = false
-    UI.SetButtonActive(button, false)
-
-    local label = button:CreateFontString(nil, "OVERLAY")
-    label:SetFontObject(GameFontHighlight)
-    label:SetPoint("CENTER")
-    label:SetText(text)
-    label:SetTextColor(Unpack(T.text))
-    button.label = label
-
-    button:SetScript("OnEnter", function(self)
-        if self.isPrimary then
-            self:SetBackdropColor(T.accent[1], T.accent[2], T.accent[3], 0.85)
-        else
-            self:SetBackdropColor(Unpack(T.accentHover))
-        end
-        self:SetBackdropBorderColor(Unpack(T.borderStrong))
-    end)
-
-    button:SetScript("OnLeave", function(self)
-        if self.isPrimary then
-            self:SetBackdropColor(Unpack(T.accentFill))
-            self:SetBackdropBorderColor(Unpack(T.borderStrong))
-        else
-            UI.SetButtonActive(self, self.isActive)
-        end
-    end)
-
-    button:SetScript("OnMouseDown", function(self)
-        self:SetBackdropColor(T.accent[1] * 0.7, T.accent[2] * 0.7, T.accent[3] * 0.7, 0.9)
-    end)
-
-    button:SetScript("OnMouseUp", function(self)
-        if self:IsMouseOver() then
-            if self.isPrimary then
-                self:SetBackdropColor(T.accent[1], T.accent[2], T.accent[3], 0.85)
-            else
-                self:SetBackdropColor(Unpack(T.accentHover))
-            end
-        else
-            if self.isPrimary then
-                self:SetBackdropColor(Unpack(T.accentFill))
-            else
-                UI.SetButtonActive(self, self.isActive)
-            end
-        end
-    end)
-    return button
-end
-
-function UI.StylePrimaryButton(button)
-    button.isPrimary = true
-    button:SetBackdropColor(Unpack(T.accentFill))
-    button:SetBackdropBorderColor(Unpack(T.borderStrong))
-    if button.label then
-        button.label:SetTextColor(1, 1, 1)
-    end
-end
+-- ---------- 输入框 ----------
 
 function UI.CreateEditBox(parent, width, height)
     local box = CreateFrame("EditBox", nil, parent, "BackdropTemplate")
-    box:SetSize(width, height or 28)
+    box:SetSize(width, height or 36)
     box:SetAutoFocus(false)
     box:SetFontObject(ChatFontNormal)
-    box:SetTextInsets(8, 8, 0, 0)
-    box:SetBackdrop({
-        bgFile = "Interface\\Buttons\\WHITE8X8",
-        edgeFile = "Interface\\Buttons\\WHITE8X8",
-        edgeSize = 1
-    })
-    box:SetBackdropColor(Unpack(T.button))
-    box:SetBackdropBorderColor(Unpack(T.buttonIdleBorder))
+    box:SetTextInsets(12, 12, 0, 0)
+    box:SetBackdrop(BACKDROP_FLAT)
+
+    box:SetBackdropColor(UI.C("panelInner"))
+    box:SetBackdropBorderColor(UI.C("buttonIdleBorder", 0.25))
+
     box:SetScript("OnEscapePressed", function(self)
         self:ClearFocus()
     end)
@@ -465,10 +378,10 @@ function UI.CreateEditBox(parent, width, height)
         self:ClearFocus()
     end)
     box:SetScript("OnEditFocusGained", function(self)
-        self:SetBackdropBorderColor(Unpack(T.borderStrong))
+        self:SetBackdropBorderColor(UI.C("borderStrong"))
     end)
     box:SetScript("OnEditFocusLost", function(self)
-        self:SetBackdropBorderColor(Unpack(T.buttonIdleBorder))
+        self:SetBackdropBorderColor(UI.C("buttonIdleBorder"))
     end)
     return box
 end
@@ -476,25 +389,115 @@ end
 function UI.CreateLabeledEdit(parent, labelText, width)
     local wrap = CreateFrame("Frame", nil, parent)
     wrap:SetSize(width, 48)
-    local label = UI.CreateText(wrap, labelText, "small")
+    local label = UI.CreateText(wrap, labelText, "small", "muted")
     label:SetPoint("TOPLEFT", 0, 0)
-    label:SetTextColor(Unpack(T.muted))
     local box = UI.CreateEditBox(wrap, width, 26)
     box:SetPoint("TOPLEFT", 0, -18)
     wrap.box = box
     return wrap
 end
 
-function UI.CreateDropdown(parent, labelText, width, getItems, getCurrent, onSelect)
+-- ---------- 滑块行（1.5 新增） ----------
+
+-- opts: min, max, step, get(), set(v), format(v), tooltip
+function UI.CreateSliderRow(parent, labelText, width, opts)
+    local row = CreateFrame("Frame", nil, parent)
+    row:SetSize(width, 44)
+
+    local label = UI.CreateText(row, labelText, "small", "muted")
+    label:SetPoint("TOPLEFT", 2, 0)
+
+    local valueText = UI.CreateText(row, "", "small", "accent")
+    valueText:SetPoint("TOPRIGHT", -2, 0)
+    valueText:SetJustifyH("RIGHT")
+
+    local slider = CreateFrame("Slider", nil, row, "BackdropTemplate")
+    slider:SetPoint("TOPLEFT", 2, -22)
+    slider:SetPoint("TOPRIGHT", -2, -22)
+    slider:SetHeight(6)
+    slider:SetOrientation("HORIZONTAL")
+    slider:SetBackdrop(BACKDROP_FLAT)
+    slider:SetMinMaxValues(opts.min or 0, opts.max or 100)
+    slider:SetValueStep(opts.step or 1)
+    slider:SetObeyStepOnDrag(true)
+    slider:SetThumbTexture("Interface\\Buttons\\WHITE8X8")
+    local thumb = slider:GetThumbTexture()
+    thumb:SetSize(12, 16)
+
+    local function Paint()
+        local disabled = row._widgetEnabled == false
+        slider:SetBackdropColor(UI.C("panelInner", disabled and 0.5 or 0.95))
+        slider:SetBackdropBorderColor(UI.C("border", disabled and 0.25 or 0.55))
+        thumb:SetVertexColor(0.953, 0.941, 1, disabled and 0.35 or 1)
+    end
+
+    local function Format(v)
+        if opts.format then
+            return opts.format(v)
+        end
+        return tostring(v)
+    end
+
+    row._syncing = false
+    slider:SetScript("OnValueChanged", function(_, value)
+        local step = opts.step or 1
+        value = math.floor(value / step + 0.5) * step
+        valueText:SetText(Format(value))
+        if row._syncing then
+            return
+        end
+        opts.set(value)
+    end)
+
+    function row.Refresh()
+        row._syncing = true
+        slider:SetValue(opts.get())
+        valueText:SetText(Format(opts.get()))
+        row._syncing = false
+    end
+
+    row.SetEnabled = function(self, on)
+        self._widgetEnabled = on and true or false
+        slider:SetEnabled(on)
+        self:SetAlpha(on and 1 or 0.55)
+        Paint()
+    end
+
+    slider:SetScript("OnEnter", function(self)
+        if row._widgetEnabled ~= false then
+            self:SetBackdropBorderColor(UI.C("borderStrong"))
+        end
+        ShowTip(self, opts.tooltip)
+    end)
+    slider:SetScript("OnLeave", function()
+        Paint()
+        HideTip(opts.tooltip)
+    end)
+
+    row.slider = slider
+    row.label = label
+    row.valueText = valueText
+    row._widgetEnabled = true
+    Paint()
+    row.Refresh()
+    return row
+end
+
+-- ---------- 下拉（重写：捕手 + ESC 逐层 + 当前项标记 + 120ms 动效） ----------
+
+local dropdownCounter = 0
+
+function UI.CreateDropdown(parent, labelText, width, getItems, getCurrent, onSelect, tooltip)
+    dropdownCounter = dropdownCounter + 1
+
     local container = CreateFrame("Frame", nil, parent)
-    container:SetSize(width, 48)
+    container:SetSize(width, 50)
 
-    local label = UI.CreateText(container, labelText, "small")
+    local label = UI.CreateText(container, labelText, "small", "muted")
     label:SetPoint("TOPLEFT", 0, 0)
-    label:SetTextColor(Unpack(T.muted))
 
-    local button = UI.CreateButton(container, "", width, 28)
-    button:SetPoint("TOPLEFT", 0, -18)
+    local button = UI.CreateButton(container, "", width, 32, tooltip)
+    button:SetPoint("TOPLEFT", 0, -16)
     button.label:ClearAllPoints()
     button.label:SetPoint("LEFT", 10, 0)
     button.label:SetPoint("RIGHT", -35, 0)
@@ -504,22 +507,36 @@ function UI.CreateDropdown(parent, labelText, width, getItems, getCurrent, onSel
     arrow:SetSize(14, 14)
     arrow:SetPoint("RIGHT", -10, 0)
     arrow:SetAtlas("common-icon-backarrow")
-    arrow:SetVertexColor(T.accent[1], T.accent[2], T.accent[3], 0.9)
     moonsx:SetTextureRotation(arrow, 0)
+    arrow:SetVertexColor(UI.C("accent", 0.9))
 
-    local menu = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+    -- 全屏点击捕手：点击菜单外任意处关闭
+    local catcher = CreateFrame("Button", nil, UIParent)
+    catcher:SetAllPoints(UIParent)
+    catcher:SetFrameStrata("FULLSCREEN_DIALOG")
+    catcher:Hide()
+
+    local menu = CreateFrame("Frame", "moonsxDropdownMenu" .. dropdownCounter, UIParent, "BackdropTemplate")
     menu:SetFrameStrata("TOOLTIP")
     menu:SetFrameLevel(100)
     menu:SetWidth(width)
     menu:EnableMouse(true)
-    menu:SetBackdrop({
-        bgFile = "Interface\\Buttons\\WHITE8X8",
-        edgeFile = "Interface\\Buttons\\WHITE8X8",
-        edgeSize = 1
-    })
-    menu:SetBackdropColor(Unpack(T.bg))
-    menu:SetBackdropBorderColor(Unpack(T.borderStrong))
+    menu:SetBackdrop(BACKDROP_FLAT)
     menu:Hide()
+    -- ESC 逐层关闭：每个菜单注册进系统特殊框体，按一次 ESC 只关最上层
+    tinsert(UISpecialFrames, "moonsxDropdownMenu" .. dropdownCounter)
+
+    menu:SetBackdropColor(UI.C("bg"))
+    menu:SetBackdropBorderColor(UI.C("borderStrong"))
+
+    local openAnim = menu:CreateAnimationGroup()
+    local animAlpha = openAnim:CreateAnimation("Alpha")
+    animAlpha:SetFromAlpha(0)
+    animAlpha:SetToAlpha(1)
+    animAlpha:SetDuration(0.12)
+    local animSlide = openAnim:CreateAnimation("Translation")
+    animSlide:SetOffset(0, 6)
+    animSlide:SetDuration(0.12)
 
     local scrollFrame = CreateFrame("ScrollFrame", nil, menu)
     scrollFrame:SetPoint("TOPLEFT", 4, -4)
@@ -537,25 +554,19 @@ function UI.CreateDropdown(parent, labelText, width, getItems, getCurrent, onSel
     scrollBar:SetOrientation("VERTICAL")
     scrollBar:SetMinMaxValues(0, 0)
     scrollBar:SetValue(0)
-
-    scrollBar:SetBackdrop({
-        bgFile = "Interface\\Buttons\\WHITE8X8"
-    })
-    scrollBar:SetBackdropColor(0.08, 0.10, 0.14, 0.85)
-
+    scrollBar:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8" })
     scrollBar:SetThumbTexture("Interface\\Buttons\\WHITE8X8")
     local thumb = scrollBar:GetThumbTexture()
-    thumb:SetVertexColor(T.accent[1], T.accent[2], T.accent[3], 1)
+    scrollBar:SetBackdropColor(UI.C("panelInner"))
+    thumb:SetVertexColor(UI.C("accent"))
 
-    scrollBar:SetScript("OnValueChanged", function(self, value)
+    scrollBar:SetScript("OnValueChanged", function(_, value)
         scrollFrame:SetVerticalScroll(value)
     end)
-
-    scrollFrame:SetScript("OnMouseWheel", function(self, delta)
+    scrollFrame:SetScript("OnMouseWheel", function(_, delta)
         local current = scrollBar:GetValue()
-        local min, max = scrollBar:GetMinMaxValues()
-        local step = 30
-        scrollBar:SetValue(math.min(max, math.max(min, current - (delta * step))))
+        local minV, maxV = scrollBar:GetMinMaxValues()
+        scrollBar:SetValue(math.min(maxV, math.max(minV, current - (delta * 30))))
     end)
 
     local itemButtons = {}
@@ -566,9 +577,8 @@ function UI.CreateDropdown(parent, labelText, width, getItems, getCurrent, onSel
 
     local function Refresh()
         local current = getCurrent()
-        local items = getItems()
         local found = false
-        for _, item in ipairs(items) do
+        for _, item in ipairs(getItems()) do
             if item.key == current then
                 button.label:SetText(item.name)
                 found = true
@@ -582,11 +592,22 @@ function UI.CreateDropdown(parent, labelText, width, getItems, getCurrent, onSel
 
     local function HideMenu()
         menu:Hide()
+        catcher:Hide()
         if UI.activeDropdown == HideMenu then
             UI.activeDropdown = nil
         end
         SetArrowOpened(false)
     end
+
+    -- ESC 关闭走引擎 frame:Hide()（UISpecialFrames），不经 HideMenu：
+    -- 用 OnHide 兜底同步捕手与箭头，否则全屏捕手会残留挡住整个界面
+    menu:SetScript("OnHide", function()
+        catcher:Hide()
+        if UI.activeDropdown == HideMenu then
+            UI.activeDropdown = nil
+        end
+        SetArrowOpened(false)
+    end)
 
     local function OnItemClick(self)
         onSelect(self.itemKey)
@@ -600,6 +621,7 @@ function UI.CreateDropdown(parent, labelText, width, getItems, getCurrent, onSel
         end
 
         local items = getItems()
+        local current = getCurrent()
         local itemHeight = 30
         local totalItemsHeight = #items * itemHeight
         local maxVisibleHeight = 250
@@ -626,34 +648,40 @@ function UI.CreateDropdown(parent, labelText, width, getItems, getCurrent, onSel
             if not itemButton then
                 itemButton = CreateFrame("Button", nil, content, "BackdropTemplate")
                 itemButton:SetHeight(itemHeight)
-                itemButton:SetBackdrop({
-                    bgFile = "Interface\\Buttons\\WHITE8X8"
-                })
-
+                itemButton:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8" })
                 local itemText = itemButton:CreateFontString(nil, "OVERLAY")
                 itemText:SetFontObject(GameFontHighlight)
                 itemText:SetPoint("LEFT", 10, 0)
                 itemText:SetPoint("RIGHT", -10, 0)
                 itemText:SetJustifyH("LEFT")
-                itemText:SetTextColor(Unpack(T.text))
                 itemButton.text = itemText
                 itemButton:SetScript("OnEnter", function(self)
-                    self:SetBackdropColor(T.accent[1], T.accent[2], T.accent[3], 0.28)
+                    self:SetBackdropColor(UI.C("accent", 0.28))
                 end)
                 itemButton:SetScript("OnLeave", function(self)
-                    self:SetBackdropColor(0, 0, 0, 0)
+                    if self.itemKey == getCurrent() then
+                        self:SetBackdropColor(UI.C("accentFill", 0.35))
+                    else
+                        self:SetBackdropColor(0, 0, 0, 0)
+                    end
                 end)
                 itemButton:SetScript("OnClick", OnItemClick)
                 itemButtons[index] = itemButton
             end
 
             itemButton.itemKey = item.key
-
             itemButton:ClearAllPoints()
             itemButton:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -((index - 1) * itemHeight))
             itemButton:SetPoint("TOPRIGHT", content, "TOPRIGHT", 0, -((index - 1) * itemHeight))
-            itemButton:SetBackdropColor(0, 0, 0, 0)
-            itemButton.text:SetText(item.name)
+            -- 当前项标记（» 为 Latin-1，字体安全）+ 淡色底
+            if item.key == current then
+                itemButton.text:SetText("» " .. item.name)
+                itemButton:SetBackdropColor(UI.C("accentFill", 0.35))
+            else
+                itemButton.text:SetText(item.name)
+                itemButton:SetBackdropColor(0, 0, 0, 0)
+            end
+            itemButton.text:SetTextColor(UI.C("text"))
             itemButton:Show()
         end
     end
@@ -663,19 +691,149 @@ function UI.CreateDropdown(parent, labelText, width, getItems, getCurrent, onSel
             HideMenu()
             return
         end
-
         if UI.activeDropdown then
             UI.activeDropdown()
         end
-
         BuildMenu()
         menu:ClearAllPoints()
         menu:SetPoint("TOPLEFT", button, "BOTTOMLEFT", 0, -3)
+        catcher:Show()
         menu:Show()
         UI.activeDropdown = HideMenu
         SetArrowOpened(true)
+        -- 战斗中跳过硬切，避免动效干扰操作
+        if not InCombatLockdown() then
+            openAnim:Stop()
+            openAnim:Play()
+        end
     end)
+
+    catcher:SetScript("OnClick", HideMenu)
+
     container.Refresh = Refresh
+    container.SetEnabled = function(_, on)
+        button:SetEnabled(on)
+        container:SetAlpha(on and 1 or 0.55)
+        if not on then
+            HideMenu()
+        end
+    end
+    container.HideMenu = HideMenu
+    container._menu = menu
+    container._catcher = catcher
+    container._items = itemButtons
+    container._button = button
     Refresh()
     return container
+end
+
+-- ---------- 窗口 ----------
+
+function UI.CreateWindow(name, width, height, titleText, subtitleText)
+    local frame = CreateFrame("Frame", name, UIParent, "BackdropTemplate")
+    frame:SetSize(width, height)
+    frame:SetPoint("CENTER")
+    frame:SetFrameStrata("DIALOG")
+    frame:SetClampedToScreen(true)
+    frame:SetMovable(true)
+    frame:EnableMouse(true)
+    frame:RegisterForDrag("LeftButton")
+    frame:SetScript("OnDragStart", function(self)
+        self:StartMoving()
+    end)
+    frame:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        if self.onMoved then
+            self:onMoved()
+        end
+    end)
+    frame:SetBackdrop(BACKDROP_FLAT)
+    frame:Hide()
+
+    tinsert(UISpecialFrames, name)
+
+    local topAccent = frame:CreateTexture(nil, "ARTWORK")
+    topAccent:SetHeight(2)
+    topAccent:SetPoint("TOPLEFT", 0, 0)
+    topAccent:SetPoint("TOPRIGHT", 0, 0)
+
+    -- Moonlit Studio：单行顶栏；页签挂到 tabAnchor
+    local header = CreateFrame("Frame", nil, frame)
+    header:SetPoint("TOPLEFT", 0, -2)
+    header:SetPoint("TOPRIGHT", 0, -2)
+    header:SetHeight(subtitleText and 56 or 46)
+
+    local headerWash = header:CreateTexture(nil, "BACKGROUND")
+    headerWash:SetAllPoints()
+
+    -- 字标：无左上角图标；小写 moonsx，银白 + 柔紫，更克制高级
+    local title = UI.CreateText(header, titleText or "", "large", "title")
+    title:SetPoint("LEFT", 16, 0)
+    if title.SetFontObject then
+        title:SetFontObject(GameFontNormalHuge)
+    end
+    if titleText == "MOONSX" then
+        -- moon：柔银 · sx：柔紫（小写一体，低对比）
+        local sr, sg, sb = UI.C("silver")
+        local ar, ag, ab = UI.C("accent")
+        ar = math.min(1, ar * 0.72 + 0.35)
+        ag = math.min(1, ag * 0.72 + 0.30)
+        ab = math.min(1, ab * 0.72 + 0.22)
+        title:SetText(string.format("|cff%02x%02x%02xmoon|r|cff%02x%02x%02xsx|r",
+            sr * 255, sg * 255, sb * 255, ar * 255, ag * 255, ab * 255))
+    end
+
+    local subtitle
+    if subtitleText then
+        subtitle = UI.CreateText(header, subtitleText, "small", "muted")
+        subtitle:SetPoint("LEFT", title, "RIGHT", 12, 0)
+    end
+
+    local tabAnchor = CreateFrame("Frame", nil, header)
+    tabAnchor:SetSize(1, 28)
+    tabAnchor:SetPoint("LEFT", title, "RIGHT", 14, 0)
+
+    -- 用 ASCII "X"：WoW 默认字体常缺 ✕ 等 Unicode 叉号字形
+    local closeButton = UI.CreateButton(header, "X", 28, 28, "关闭")
+    closeButton:SetPoint("RIGHT", -14, 0)
+    if closeButton.label and closeButton.label.SetFontObject then
+        closeButton.label:SetFontObject(GameFontNormalLarge)
+    end
+    closeButton:SetScript("OnClick", function()
+        if UI.activeDropdown then
+            UI.activeDropdown()
+        end
+        GameTooltip:Hide()
+        frame:Hide()
+    end)
+    closeButton.isDanger = true
+    PaintButton(closeButton)
+
+    local versionBadge = CreateFrame("Frame", nil, header, "BackdropTemplate")
+    versionBadge:SetSize(58, 20)
+    versionBadge:SetPoint("RIGHT", closeButton, "LEFT", -8, 0)
+    versionBadge:SetBackdrop(BACKDROP_FLAT)
+    local versionText = UI.CreateText(versionBadge, "", "small", "muted")
+    versionText:SetPoint("CENTER")
+    versionBadge:Hide()
+
+    frame:SetBackdropColor(UI.C("bg"))
+    frame:SetBackdropBorderColor(UI.C("borderStrong"))
+    topAccent:SetColorTexture(UI.C("accent", 0.85))
+    headerWash:SetColorTexture(UI.C("panelInner", 0.55))
+    versionBadge:SetBackdropColor(UI.C("panelInner"))
+    versionBadge:SetBackdropBorderColor(UI.C("border"))
+
+    local headerBottom = subtitleText and -60 or -50
+    UI.CreateHairline(frame, headerBottom)
+
+    frame.header = header
+    frame.title = title
+    frame.subtitle = subtitle
+    frame.tabAnchor = tabAnchor
+    frame.closeButton = closeButton
+    frame.versionBadge = versionBadge
+    frame.versionText = versionText
+    frame.contentTop = headerBottom - 8
+    return frame
 end
