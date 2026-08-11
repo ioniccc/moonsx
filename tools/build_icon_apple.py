@@ -1,11 +1,10 @@
 """Build moonsx icon, Apple-style: flat squircle, minimal crescent + single star.
 
-游戏内使用 64px TGA（小地图/插件列表），预览/系统另出 PNG/ICO。
-设计取向（对齐 Apple HIG）：
-  · 无渐变/无外框描边/无文字
-  · 连续圆角 squircle，深色近黑底，轻微顶部受光
-  · 月亮为近白扁平形 + 很轻的月海；星为单一四芒
-  · 主体居中，视觉边距均衡
+CurseForge 上传规则对齐：非纯色/渐变底、无游戏 logo、无商标、无 NSFW。
+设计取向（Apple HIG + 低对比）：
+  · 深空蓝灰底带极轻天光晕，不做硬渐变/纯色
+  · 冷白月牙 + 微月海，单颗小星；无文字/无商标
+  · 连续圆角 squircle，主体居中
 """
 from __future__ import annotations
 
@@ -19,11 +18,11 @@ S = 1024
 MARGIN = int(S * 0.045)
 RAD = int(S * 0.225)  # iOS-like squircle
 
-BG_TOP = (38, 42, 58, 255)     # 近黑蓝灰
-BG_BOTTOM = (20, 23, 34, 255)
-MOON = (244, 244, 248, 255)    # 冷白
-MOON_SHADE = (208, 212, 226, 255)
-STAR = (255, 255, 255, 255)
+BG_TOP = (44, 52, 72, 255)     # 深空蓝灰
+BG_BOTTOM = (26, 30, 44, 255)
+MOON = (238, 240, 246, 255)    # 冷白（降一点，避免过曝）
+MOON_SHADE = (200, 206, 224, 255)
+STAR = (255, 250, 235, 255)    # 暖白星点
 
 
 def squircle_mask(size: int, margin: int, radius: int) -> Image.Image:
@@ -43,13 +42,13 @@ def bg_plate(size: int, margin: int) -> Image.Image:
         t = (y - margin) / max(1, size - 2 * margin)
         c = tuple(int(BG_TOP[i] * (1 - t) + BG_BOTTOM[i] * t) for i in range(3)) + (255,)
         d.line([(margin, y), (size - margin - 1, y)], fill=c)
-    # 极轻顶部受光（不做渐变高光带）
+    # 天光晕：冷蓝微光，避免底面像纯色/渐变
     glow = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     ImageDraw.Draw(glow).ellipse(
-        [int(size * 0.18), int(size * 0.06), int(size * 0.82), int(size * 0.62)],
-        fill=(255, 255, 255, 10),
+        [int(size * 0.14), int(size * 0.04), int(size * 0.86), int(size * 0.66)],
+        fill=(96, 130, 190, 26),
     )
-    glow = glow.filter(ImageFilter.GaussianBlur(size // 16))
+    glow = glow.filter(ImageFilter.GaussianBlur(size // 14))
     return Image.alpha_composite(img, glow)
 
 
@@ -120,8 +119,8 @@ def build_master() -> Image.Image:
 
     img = Image.alpha_composite(img, crescent(S))
 
-    # 星放在月牙开口内侧偏上，iOS 式的单一亮点
-    star = four_point_star(S, S * 0.612, S * 0.412, S * 0.052)
+    # 星：更小、暖白，单点不喧宾夺主
+    star = four_point_star(S, S * 0.615, S * 0.410, S * 0.046)
     img = Image.alpha_composite(img, star)
 
     final = Image.new("RGBA", (S, S), (0, 0, 0, 0))
